@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +114,9 @@ fun WelcomeScreen(onStart: () -> Unit) {
 fun LoginScreen(onBack: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+
+    val scope = rememberCoroutineScope()
 
     Box(
         modifier = Modifier
@@ -159,6 +163,7 @@ fun LoginScreen(onBack: () -> Unit) {
                     error = ""
                 },
                 modifier = Modifier.fillMaxWidth(),
+                enabled = !isLoading,
                 singleLine = true,
                 label = { Text("آدرس ایمیل") },
                 placeholder = { Text("example@gmail.com") },
@@ -191,37 +196,67 @@ fun LoginScreen(onBack: () -> Unit) {
 
             Button(
                 onClick = {
-                    val validEmail = android.util.Patterns.EMAIL_ADDRESS
-                        .matcher(email.trim())
-                        .matches()
+                    val cleanEmail = email.trim()
 
-                    error = if (email.isBlank()) {
-                        "لطفاً ایمیل خود را وارد کنید"
-                    } else if (!validEmail) {
-                        "ساختار ایمیل صحیح نیست"
-                    } else {
-                        "آماده اتصال به سرور هستیم"
+                    val validEmail =
+                        android.util.Patterns.EMAIL_ADDRESS
+                            .matcher(cleanEmail)
+                            .matches()
+
+                    when {
+                        cleanEmail.isBlank() -> {
+                            error = "لطفاً ایمیل خود را وارد کنید"
+                        }
+
+                        !validEmail -> {
+                            error = "ساختار ایمیل صحیح نیست"
+                        }
+
+                        else -> {
+                            scope.launch {
+                                isLoading = true
+                                error = ""
+
+                                val result = ApiClient.sendCode(cleanEmail)
+
+                                error = result.message
+                                isLoading = false
+                            }
+                        }
                     }
                 },
+                enabled = !isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Green,
-                    contentColor = Navy
+                    contentColor = Navy,
+                    disabledContainerColor = Gray
                 ),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text(
-                    text = "دریافت کد تأیید",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = Navy,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(
+                        text = "دریافت کد تأیید",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            TextButton(onClick = onBack) {
+            TextButton(
+                onClick = onBack,
+                enabled = !isLoading
+            ) {
                 Text(
                     text = "بازگشت",
                     color = Gray
