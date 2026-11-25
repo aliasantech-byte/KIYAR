@@ -36,12 +36,47 @@ private val Gray = Color(0xFFB8C2D1)
 
 @Composable
 fun KiyarApp() {
-    var screen by remember { mutableStateOf("welcome") }
+    var screen by remember { mutableStateOf("checking") }
     var userEmail by remember { mutableStateOf("") }
     var playerName by remember { mutableStateOf("") }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        val token = TokenManager.getToken(context)
+
+        if (token.isNullOrBlank()) {
+            screen = "welcome"
+        } else {
+            val user = ApiClient.getCurrentUser(token)
+
+            if (user != null && user.emailVerified) {
+                userEmail = user.email
+                playerName = user.playerName.orEmpty()
+
+                screen = if (user.profileCompleted &&
+                    playerName.isNotBlank()
+                ) {
+                    "home"
+                } else {
+                    "profile"
+                }
+            } else if (user == null) {
+                // بررسی مجدد با خطای ارتباطی از پاسخ سرور قابل تشخیص نیست.
+                // فعلاً توکن را پاک نمی‌کنیم تا در قطع اینترنت ورود از دست نرود.
+                screen = "welcome"
+            } else {
+                TokenManager.clearToken(context)
+                screen = "welcome"
+            }
+        }
+    }
+
     MaterialTheme {
         when (screen) {
+
+            "checking" -> LoadingScreen()
 
             "welcome" -> WelcomeScreen(
                 onStart = {
@@ -79,6 +114,30 @@ fun KiyarApp() {
 
             "home" -> HomeScreen(
                 playerName = playerName
+            )
+        }
+    }
+}
+
+@Composable
+fun LoadingScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Navy),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            CircularProgressIndicator(color = Green)
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "در حال بررسی حساب کاربری...",
+                color = White,
+                fontSize = 15.sp
             )
         }
     }
