@@ -133,6 +133,15 @@ object TokenManager {
         }
     }
 
+    fun hasSavedToken(context: Context): Boolean {
+        val saved = context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).getString(TOKEN_KEY, null)
+
+        return !saved.isNullOrBlank()
+    }
+
     fun clearToken(context: Context) {
         context.getSharedPreferences(
             PREFS_NAME,
