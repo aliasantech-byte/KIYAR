@@ -134,8 +134,12 @@ object ApiClient {
             val data = response.optJSONObject("data")
                 ?: return null
 
-            val id = data.optLong("id", 0L)
-            val email = data.optString("email")
+            // اطلاعات کاربر داخل data.user قرار دارد
+            val user = data.optJSONObject("user")
+                ?: return null
+
+            val id = user.optLong("id", 0L)
+            val email = user.optString("email")
 
             if (id <= 0 || email.isBlank()) {
                 return null
@@ -144,13 +148,15 @@ object ApiClient {
             UserInfo(
                 id = id,
                 email = email,
-                playerName = data.optString("player_name")
-                    .takeIf { it.isNotBlank() && it != "null" },
-                profileCompleted = data.optBoolean(
+                playerName = user.optString("player_name")
+                    .takeIf {
+                        it.isNotBlank() && it != "null"
+                    },
+                profileCompleted = user.optBoolean(
                     "profile_completed",
                     false
                 ),
-                emailVerified = data.optBoolean(
+                emailVerified = user.optBoolean(
                     "email_verified",
                     false
                 )
