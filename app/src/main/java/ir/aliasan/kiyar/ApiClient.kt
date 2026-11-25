@@ -76,6 +76,91 @@ object ApiClient {
         }
     }
 
+    private suspend fun get(
+        endpoint: String,
+        token: String
+    ): JSONObject = withContext(Dispatchers.IO) {
+
+        var connection: HttpURLConnection? = null
+
+        try {
+            connection = URL(BASE_URL + endpoint)
+                .openConnection() as HttpURLConnection
+
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $token"
+            )
+
+            val statusCode = connection.responseCode
+
+            val stream = if (statusCode in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+
+            val responseText = stream
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+                .orEmpty()
+
+            JSONObject(responseText)
+
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    suspend fun getCurrentUser(
+        token: String
+    ): UserInfo? {
+        return try {
+            val response = get("me.php", token)
+
+            if (!response.optBoolean("success", false)) {
+                return null
+            }
+
+            val data = response.optJSONObject("data")
+                ?: return null
+
+            val id = data.optLong("id", 0L)
+            val email = data.optString("email")
+
+            if (id <= 0 || email.isBlank()) {
+                return null
+            }
+
+            UserInfo(
+                id = id,
+                email = email,
+                playerName = data.optString("player_name")
+                    .takeIf { it.isNotBlank() && it != "null" },
+                profileCompleted = data.optBoolean(
+                    "profile_completed",
+                    false
+                ),
+                emailVerified = data.optBoolean(
+                    "email_verified",
+                    false
+                )
+            )
+
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     suspend fun sendCode(email: String): ApiResult {
         return try {
             val body = JSONObject().apply {
