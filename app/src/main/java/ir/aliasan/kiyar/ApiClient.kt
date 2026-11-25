@@ -18,7 +18,8 @@ object ApiClient {
 
     private suspend fun post(
         endpoint: String,
-        body: JSONObject
+        body: JSONObject,
+        token: String? = null
     ): JSONObject = withContext(Dispatchers.IO) {
 
         var connection: HttpURLConnection? = null
@@ -41,6 +42,13 @@ object ApiClient {
                 "Accept",
                 "application/json"
             )
+
+            if (!token.isNullOrBlank()) {
+                connection.setRequestProperty(
+                    "Authorization",
+                    "Bearer $token"
+                )
+            }
 
             connection.outputStream.bufferedWriter(
                 Charsets.UTF_8
@@ -86,8 +94,8 @@ object ApiClient {
 
         } catch (e: Exception) {
             ApiResult(
-                success = false,
-                message = "ارتباط با سرور برقرار نشد."
+                false,
+                "ارتباط با سرور برقرار نشد."
             )
         }
     }
@@ -103,7 +111,6 @@ object ApiClient {
             }
 
             val response = post("verify-code.php", body)
-
             val data = response.optJSONObject("data")
 
             VerifyCodeResult(
@@ -128,6 +135,37 @@ object ApiClient {
             VerifyCodeResult(
                 success = false,
                 message = "ارتباط با سرور برقرار نشد."
+            )
+        }
+    }
+
+    suspend fun completeProfile(
+        playerName: String,
+        token: String
+    ): ApiResult {
+        return try {
+            val body = JSONObject().apply {
+                put("player_name", playerName)
+            }
+
+            val response = post(
+                endpoint = "complete-profile.php",
+                body = body,
+                token = token
+            )
+
+            ApiResult(
+                success = response.optBoolean("success", false),
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                )
+            )
+
+        } catch (e: Exception) {
+            ApiResult(
+                false,
+                "ارتباط با سرور برقرار نشد."
             )
         }
     }
