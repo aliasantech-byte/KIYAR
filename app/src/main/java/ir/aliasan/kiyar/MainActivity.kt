@@ -35,17 +35,32 @@ private val Gray = Color(0xFFB8C2D1)
 
 @Composable
 fun KiyarApp() {
-    var showLogin by remember { mutableStateOf(false) }
+    var screen by remember { mutableStateOf("welcome") }
+    var userEmail by remember { mutableStateOf("") }
 
     MaterialTheme {
-        if (showLogin) {
-            LoginScreen(
-                onBack = { showLogin = false }
+        when (screen) {
+            "welcome" -> WelcomeScreen(
+                onStart = { screen = "login" }
             )
-        } else {
-            WelcomeScreen(
-                onStart = { showLogin = true }
+
+            "login" -> LoginScreen(
+                onBack = { screen = "welcome" },
+                onCodeSent = { email ->
+                    userEmail = email
+                    screen = "verify"
+                }
             )
+
+            "verify" -> VerifyScreen(
+                email = userEmail,
+                onBack = { screen = "login" },
+                onVerified = {
+                    screen = "success"
+                }
+            )
+
+            "success" -> SuccessScreen()
         }
     }
 }
@@ -60,7 +75,6 @@ fun WelcomeScreen(onStart: () -> Unit) {
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
             modifier = Modifier.padding(24.dp)
         ) {
             Text(
@@ -100,38 +114,30 @@ fun WelcomeScreen(onStart: () -> Unit) {
                     .fillMaxWidth()
                     .height(54.dp)
             ) {
-                Text(
-                    text = "شروع کنیم",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("شروع کنیم", fontSize = 17.sp)
             }
         }
     }
 }
 
 @Composable
-fun LoginScreen(onBack: () -> Unit) {
+fun LoginScreen(
+    onBack: () -> Unit,
+    onCodeSent: (String) -> Unit
+) {
     var email by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var messageIsError by remember { mutableStateOf(true) }
     var isLoading by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Navy)
-            .padding(24.dp)
-    ) {
+    AuthBackground {
         Column(
-            modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(35.dp))
-
             Text(
-                text = "KIYAR",
+                "KIYAR",
                 color = Green,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -140,7 +146,7 @@ fun LoginScreen(onBack: () -> Unit) {
             Spacer(modifier = Modifier.height(30.dp))
 
             Text(
-                text = "ورود یا ثبت‌نام",
+                "ورود یا ثبت‌نام",
                 color = White,
                 fontSize = 25.sp,
                 fontWeight = FontWeight.Bold
@@ -149,9 +155,8 @@ fun LoginScreen(onBack: () -> Unit) {
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "برای ادامه، ایمیل خود را وارد کنید",
-                color = Gray,
-                fontSize = 14.sp
+                "برای ادامه، ایمیل خود را وارد کنید",
+                color = Gray
             )
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -160,67 +165,53 @@ fun LoginScreen(onBack: () -> Unit) {
                 value = email,
                 onValueChange = {
                     email = it
-                    error = ""
+                    message = ""
                 },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !isLoading,
                 singleLine = true,
                 label = { Text("آدرس ایمیل") },
-                placeholder = { Text("example@gmail.com") },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email
                 ),
                 shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = White,
-                    unfocusedTextColor = White,
-                    focusedBorderColor = Green,
-                    unfocusedBorderColor = Gray,
-                    focusedLabelColor = Green,
-                    unfocusedLabelColor = Gray,
-                    cursorColor = Green
-                )
+                colors = authFieldColors()
             )
 
-            if (error.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = error,
-                    color = Color(0xFFFF7777),
-                    fontSize = 13.sp
-                )
-            }
+            AuthMessage(message, messageIsError)
 
             Spacer(modifier = Modifier.height(24.dp))
 
             Button(
                 onClick = {
                     val cleanEmail = email.trim()
-
                     val validEmail =
                         android.util.Patterns.EMAIL_ADDRESS
                             .matcher(cleanEmail)
                             .matches()
 
                     when {
-                        cleanEmail.isBlank() -> {
-                            error = "لطفاً ایمیل خود را وارد کنید"
-                        }
+                        cleanEmail.isBlank() ->
+                            message = "لطفاً ایمیل خود را وارد کنید"
 
-                        !validEmail -> {
-                            error = "ساختار ایمیل صحیح نیست"
-                        }
+                        !validEmail ->
+                            message = "ساختار ایمیل صحیح نیست"
 
                         else -> {
                             scope.launch {
                                 isLoading = true
-                                error = ""
+                                message = ""
 
-                                val result = ApiClient.sendCode(cleanEmail)
+                                val result =
+                                    ApiClient.sendCode(cleanEmail)
 
-                                error = result.message
                                 isLoading = false
+                                message = result.message
+                                messageIsError = !result.success
+
+                                if (result.success) {
+                                    onCodeSent(cleanEmail)
+                                }
                             }
                         }
                     }
@@ -229,39 +220,241 @@ fun LoginScreen(onBack: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Green,
-                    contentColor = Navy,
-                    disabledContainerColor = Gray
-                ),
+                colors = authButtonColors(),
                 shape = RoundedCornerShape(14.dp)
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),
-                        color = Navy,
-                        strokeWidth = 2.dp
+                        color = Navy
                     )
                 } else {
-                    Text(
-                        text = "دریافت کد تأیید",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text("دریافت کد تأیید")
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            TextButton(
-                onClick = onBack,
-                enabled = !isLoading
-            ) {
-                Text(
-                    text = "بازگشت",
-                    color = Gray
-                )
+            TextButton(onClick = onBack) {
+                Text("بازگشت", color = Gray)
             }
         }
     }
 }
+
+@Composable
+fun VerifyScreen(
+    email: String,
+    onBack: () -> Unit,
+    onVerified: () -> Unit
+) {
+    var code by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var messageIsError by remember { mutableStateOf(true) }
+    var isLoading by remember { mutableStateOf(false) }
+
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    AuthBackground {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "تأیید ایمیل",
+                color = White,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                "کد شش‌رقمی ارسال‌شده به این ایمیل را وارد کنید:",
+                color = Gray
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                email,
+                color = Green,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            OutlinedTextField(
+                value = code,
+                onValueChange = {
+                    if (it.length <= 6 && it.all(Char::isDigit)) {
+                        code = it
+                        message = ""
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isLoading,
+                singleLine = true,
+                label = { Text("کد تأیید") },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number
+                ),
+                shape = RoundedCornerShape(14.dp),
+                colors = authFieldColors()
+            )
+
+            AuthMessage(message, messageIsError)
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Button(
+                onClick = {
+                    if (code.length != 6) {
+                        message = "کد باید شش رقم باشد"
+                        messageIsError = true
+                    } else {
+                        scope.launch {
+                            isLoading = true
+                            message = ""
+
+                            val result =
+                                ApiClient.verifyCode(email, code)
+
+                            isLoading = false
+                            message = result.message
+                            messageIsError = !result.success
+
+                            if (result.success) {
+                                val token = result.token
+
+                                if (token.isNullOrBlank()) {
+                                    message = "توکن ورود از سرور دریافت نشد"
+                                    messageIsError = true
+                                } else {
+                                    try {
+                                        TokenManager.saveToken(
+                                            context,
+                                            token
+                                        )
+                                        onVerified()
+                                    } catch (e: Exception) {
+                                        message = "ذخیره امن اطلاعات ورود انجام نشد"
+                                        messageIsError = true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                enabled = !isLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                colors = authButtonColors(),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = Navy
+                    )
+                } else {
+                    Text("تأیید و ادامه")
+                }
+            }
+
+            TextButton(onClick = onBack) {
+                Text("بازگشت", color = Gray)
+            }
+        }
+    }
+}
+
+@Composable
+fun SuccessScreen() {
+    AuthBackground {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "KIYAR",
+                color = Green,
+                fontSize = 38.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                "ورود موفقیت‌آمیز بود",
+                color = White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                "حساب شما با موفقیت تأیید شد.",
+                color = Gray
+            )
+        }
+    }
+}
+
+@Composable
+fun AuthBackground(
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Navy)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content
+        )
+    }
+}
+
+@Composable
+fun AuthMessage(
+    message: String,
+    isError: Boolean
+) {
+    if (message.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = message,
+            color = if (isError) {
+                Color(0xFFFF7777)
+            } else {
+                Green
+            },
+            fontSize = 13.sp
+        )
+    }
+}
+
+@Composable
+fun authFieldColors() =
+    OutlinedTextFieldDefaults.colors(
+        focusedTextColor = White,
+        unfocusedTextColor = White,
+        focusedBorderColor = Green,
+        unfocusedBorderColor = Gray,
+        focusedLabelColor = Green,
+        unfocusedLabelColor = Gray,
+        cursorColor = Green
+    )
+
+@Composable
+fun authButtonColors() =
+    ButtonDefaults.buttonColors(
+        containerColor = Green,
+        contentColor = Navy,
+        disabledContainerColor = Gray
+    )
