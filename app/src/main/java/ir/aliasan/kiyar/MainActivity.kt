@@ -33,50 +33,84 @@ private val Navy = Color(0xFF101D35)
 private val Green = Color(0xFF25C878)
 private val White = Color(0xFFFFFFFF)
 private val Gray = Color(0xFFB8C2D1)
+private val Red = Color(0xFFFF7777)
 
 @Composable
 fun KiyarApp() {
     var screen by remember { mutableStateOf("checking") }
     var userEmail by remember { mutableStateOf("") }
     var playerName by remember { mutableStateOf("") }
+    var diagnosticMessage by remember { mutableStateOf("در حال شروع بررسی...") }
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
-        val token = TokenManager.getToken(context)
+        try {
+            val exists = TokenManager.hasSavedToken(context)
 
-        if (token.isNullOrBlank()) {
-            screen = "welcome"
-        } else {
+            if (!exists) {
+                diagnosticMessage = "نتیجه: هیچ توکنی در حافظه برنامه وجود ندارد."
+                screen = "diagnostic"
+                return@LaunchedEffect
+            }
+
+            diagnosticMessage = "توکن ذخیره شده است. در حال خواندن توکن..."
+
+            val token = TokenManager.getToken(context)
+
+            if (token.isNullOrBlank()) {
+                diagnosticMessage = "توکن ذخیره شده است، اما رمزگشایی آن ناموفق بود."
+                screen = "diagnostic"
+                return@LaunchedEffect
+            }
+
+            diagnosticMessage = "توکن خوانده شد. در حال بررسی با سرور..."
+
             val user = ApiClient.getCurrentUser(token)
 
-            if (user != null && user.emailVerified) {
-                userEmail = user.email
-                playerName = user.playerName.orEmpty()
-
-                screen = if (user.profileCompleted &&
-                    playerName.isNotBlank()
-                ) {
-                    "home"
-                } else {
-                    "profile"
-                }
-            } else if (user == null) {
-                // بررسی مجدد با خطای ارتباطی از پاسخ سرور قابل تشخیص نیست.
-                // فعلاً توکن را پاک نمی‌کنیم تا در قطع اینترنت ورود از دست نرود.
-                screen = "welcome"
-            } else {
-                TokenManager.clearToken(context)
-                screen = "welcome"
+            if (user == null) {
+                diagnosticMessage = "توکن خوانده شد، اما پاسخ معتبر از سرور دریافت نشد. احتمال مشکل اینترنت یا اعتبار توکن وجود دارد."
+                screen = "diagnostic"
+                return@LaunchedEffect
             }
+
+            if (!user.emailVerified) {
+                TokenManager.clearToken(context)
+                diagnosticMessage = "ایمیل حساب تأیید نشده است."
+                screen = "diagnostic"
+                return@LaunchedEffect
+            }
+
+            userEmail = user.email
+            playerName = user.playerName.orEmpty()
+
+            diagnosticMessage = "ورود خودکار موفق بود."
+
+            screen = if (
+                user.profileCompleted &&
+                playerName.isNotBlank()
+            ) {
+                "home"
+            } else {
+                "profile"
+            }
+
+        } catch (e: Exception) {
+            diagnosticMessage = "خطا هنگام بررسی: ${e.javaClass.simpleName}"
+            screen = "diagnostic"
         }
     }
 
     MaterialTheme {
         when (screen) {
-
             "checking" -> LoadingScreen()
+
+            "diagnostic" -> DiagnosticScreen(
+                message = diagnosticMessage,
+                onContinue = {
+                    screen = "welcome"
+                }
+            )
 
             "welcome" -> WelcomeScreen(
                 onStart = {
@@ -112,9 +146,52 @@ fun KiyarApp() {
                 }
             )
 
-            "home" -> HomeScreen(
-                playerName = playerName
+            "home" -> HomeScreen(playerName)
+        }
+    }
+}
+
+@Composable
+fun DiagnosticScreen(
+    message: String,
+    onContinue: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Navy)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "بررسی ورود کی‌یار",
+                color = Green,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold
             )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                message,
+                color = White,
+                fontSize = 16.sp
+            )
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Button(
+                onClick = onContinue,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Green,
+                    contentColor = Navy
+                )
+            ) {
+                Text("ادامه")
+            }
         }
     }
 }
@@ -127,17 +204,12 @@ fun LoadingScreen() {
             .background(Navy),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = Green)
-
             Spacer(modifier = Modifier.height(16.dp))
-
             Text(
-                text = "در حال بررسی حساب کاربری...",
-                color = White,
-                fontSize = 15.sp
+                "در حال بررسی حساب کاربری...",
+                color = White
             )
         }
     }
@@ -156,7 +228,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
             modifier = Modifier.padding(24.dp)
         ) {
             Text(
-                text = "KIYAR",
+                "KIYAR",
                 color = Green,
                 fontSize = 44.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -165,7 +237,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "کی‌یار",
+                "کی‌یار",
                 color = White,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Bold
@@ -174,29 +246,24 @@ fun WelcomeScreen(onStart: () -> Unit) {
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "ورزش، رقابت، تجربه بهتر",
-                color = Gray,
-                fontSize = 16.sp
+                "ورزش، رقابت، تجربه بهتر",
+                color = Gray
             )
 
             Spacer(modifier = Modifier.height(36.dp))
 
             Button(
                 onClick = onStart,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Green,
                     contentColor = Navy
                 ),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
+                shape = RoundedCornerShape(14.dp)
             ) {
-                Text(
-                    text = "شروع کنیم",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("شروع کنیم")
             }
         }
     }
@@ -316,10 +383,7 @@ fun LoginScreen(
             }
         }
 
-        TextButton(
-            onClick = onBack,
-            enabled = !isLoading
-        ) {
+        TextButton(onClick = onBack) {
             Text("بازگشت", color = Gray)
         }
     }
@@ -356,11 +420,7 @@ fun VerifyScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Text(
-            email,
-            color = Green,
-            fontWeight = FontWeight.Bold
-        )
+        Text(email, color = Green)
 
         Spacer(modifier = Modifier.height(28.dp))
 
@@ -412,14 +472,10 @@ fun VerifyScreen(
                                 messageIsError = true
                             } else {
                                 try {
-                                    TokenManager.saveToken(
-                                        context,
-                                        token
-                                    )
+                                    TokenManager.saveToken(context, token)
                                     onVerified()
                                 } catch (e: Exception) {
-                                    message =
-                                        "ذخیره امن اطلاعات ورود انجام نشد"
+                                    message = "ذخیره امن اطلاعات ورود انجام نشد"
                                     messageIsError = true
                                 }
                             }
@@ -476,8 +532,7 @@ fun HomeScreen(playerName: String) {
 
         Text(
             "به کی‌یار خوش آمدی!",
-            color = Gray,
-            fontSize = 16.sp
+            color = Gray
         )
     }
 }
@@ -511,11 +566,7 @@ fun AuthMessage(
 
         Text(
             text = message,
-            color = if (isError) {
-                Color(0xFFFF7777)
-            } else {
-                Green
-            },
+            color = if (isError) Red else Green,
             fontSize = 13.sp
         )
     }
