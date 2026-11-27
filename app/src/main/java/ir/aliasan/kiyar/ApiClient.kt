@@ -134,7 +134,6 @@ object ApiClient {
             val data = response.optJSONObject("data")
                 ?: return null
 
-            // اطلاعات کاربر داخل data.user قرار دارد
             val user = data.optJSONObject("user")
                 ?: return null
 
@@ -167,10 +166,21 @@ object ApiClient {
         }
     }
 
-    suspend fun sendCode(email: String): ApiResult {
+    // ارسال کد تأیید همراه با کد دعوت اختیاری
+    suspend fun sendCode(
+        email: String,
+        referralCode: String? = null
+    ): ApiResult {
         return try {
             val body = JSONObject().apply {
-                put("email", email)
+                put("email", email.trim())
+
+                if (!referralCode.isNullOrBlank()) {
+                    put(
+                        "referral_code",
+                        referralCode.trim().uppercase()
+                    )
+                }
             }
 
             val response = post("send-code.php", body)
