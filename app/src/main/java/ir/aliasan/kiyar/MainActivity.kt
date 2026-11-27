@@ -1,5 +1,10 @@
 package ir.aliasan.kiyar
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,10 +24,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContent {
             KiyarApp()
         }
@@ -34,119 +37,277 @@ private val Green = Color(0xFF25C878)
 private val White = Color(0xFFFFFFFF)
 private val Gray = Color(0xFFB8C2D1)
 private val Red = Color(0xFFFF7777)
+private val Warning = Color(0xFFFFB74D)
+
+private fun hasInternet(context: Context): Boolean {
+    return try {
+        val manager = context.getSystemService(
+            Context.CONNECTIVITY_SERVICE
+        ) as ConnectivityManager
+
+        val network = manager.activeNetwork ?: return false
+        val capabilities =
+            manager.getNetworkCapabilities(network) ?: return false
+
+        capabilities.hasCapability(
+            NetworkCapabilities.NET_CAPABILITY_INTERNET
+        ) && capabilities.hasCapability(
+            NetworkCapabilities.NET_CAPABILITY_VALIDATED
+        )
+    } catch (e: Exception) {
+        false
+    }
+}
+
+@Composable
+fun rememberInternetConnection(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var isOnline by remember {
+        mutableStateOf(hasInternet(context))
+    }
+
+    DisposableEffect(context) {
+        val manager = context.getSystemService(
+            Context.CONNECTIVITY_SERVICE
+        ) as ConnectivityManager
+
+        val request = NetworkRequest.Builder()
+            .addCapability(
+                NetworkCapabilities.NET_CAPABILITY_INTERNET
+            )
+            .build()
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+
+            override fun onAvailable(network: Network) {
+                isOnline = hasInternet(context)
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                capabilities: NetworkCapabilities
+            ) {
+                isOnline =
+                    capabilities.hasCapability(
+                        NetworkCapabilities.NET_CAPABILITY_INTERNET
+                    ) &&
+                    capabilities.hasCapability(
+                        NetworkCapabilities.NET_CAPABILITY_VALIDATED
+                    )
+            }
+
+            override fun onLost(network: Network) {
+                isOnline = hasInternet(context)
+            }
+        }
+
+        try {
+            manager.registerNetworkCallback(request, callback)
+        } catch (e: Exception) {
+            isOnline = hasInternet(context)
+        }
+
+        onDispose {
+            try {
+                manager.unregisterNetworkCallback(callback)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    return isOnline
+}
 
 @Composable
 fun KiyarApp() {
     var screen by remember { mutableStateOf("checking") }
     var userEmail by remember { mutableStateOf("") }
     var playerName by remember { mutableStateOf("") }
-    var diagnosticMessage by remember { mutableStateOf("در حال شروع بررسی...") }
+    var diagnosticMessage by remember {
+        mutableStateOf("در حال شروع بررسی...")
+    }
+
+    var savedToken by remember { mutableStateOf<String?>(null) }
+    var serverMessage by remember { mutableStateOf("") }
+    var retryKey by remember { mutableIntStateOf(0) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
+    val isOnline = rememberInternetConnection()
 
+    // خواندن توکن ذخیره‌شده
     LaunchedEffect(Unit) {
         try {
-            val exists = TokenManager.hasSavedToken(context)
-
-            if (!exists) {
-                diagnosticMessage = "نتیجه: هیچ توکنی در حافظه برنامه وجود ندارد."
-                screen = "diagnostic"
+            if (!TokenManager.hasSavedToken(context)) {
+                screen = "welcome"
                 return@LaunchedEffect
             }
-
-            diagnosticMessage = "توکن ذخیره شده است. در حال خواندن توکن..."
 
             val token = TokenManager.getToken(context)
 
             if (token.isNullOrBlank()) {
-                diagnosticMessage = "توکن ذخیره شده است، اما رمزگشایی آن ناموفق بود."
+                diagnosticMessage =
+                    "خواندن اطلاعات ورود ذخیره‌شده ناموفق بود."
                 screen = "diagnostic"
                 return@LaunchedEffect
             }
 
-            diagnosticMessage = "توکن خوانده شد. در حال بررسی با سرور..."
+            savedToken = token
 
-            val user = ApiClient.getCurrentUser(token)
-
-            if (user == null) {
-                diagnosticMessage = "توکن خوانده شد، اما پاسخ معتبر از سرور دریافت نشد. احتمال مشکل اینترنت یا اعتبار توکن وجود دارد."
-                screen = "diagnostic"
-                return@LaunchedEffect
-            }
-
-            if (!user.emailVerified) {
-                TokenManager.clearToken(context)
-                diagnosticMessage = "ایمیل حساب تأیید نشده است."
-                screen = "diagnostic"
-                return@LaunchedEffect
-            }
-
-            userEmail = user.email
-            playerName = user.playerName.orEmpty()
-
-            diagnosticMessage = "ورود خودکار موفق بود."
-
-            screen = if (
-                user.profileCompleted &&
-                playerName.isNotBlank()
-            ) {
-                "home"
-            } else {
-                "profile"
-            }
+            // تا زمان بررسی سرور، کاربر را از حساب خارج نمی‌کنیم.
+            screen = "home"
 
         } catch (e: Exception) {
-            diagnosticMessage = "خطا هنگام بررسی: ${e.javaClass.simpleName}"
+            diagnosticMessage = "خطا در خواندن اطلاعات ورود."
             screen = "diagnostic"
         }
     }
 
+    // بررسی حساب هنگام اتصال اینترنت
+    LaunchedEffect(isOnline, savedToken, retryKey) {
+        val token = savedToken ?: return@LaunchedEffect
+
+        if (!isOnline) {
+            serverMessage = "اینترنت شما قطع است."
+            return@LaunchedEffect
+        }
+
+        serverMessage = "در حال بررسی حساب کاربری..."
+
+        val user = ApiClient.getCurrentUser(token)
+
+        if (user == null) {
+            // پاسخ نامعتبر یا خطای ارتباط؛ توکن را حذف نمی‌کنیم.
+            serverMessage =
+                "اتصال برقرار است، اما سرور پاسخ معتبر نداد. دوباره تلاش کنید."
+            return@LaunchedEffect
+        }
+
+        if (!user.emailVerified) {
+            TokenManager.clearToken(context)
+            savedToken = null
+            userEmail = ""
+            playerName = ""
+            screen = "welcome"
+            serverMessage = ""
+            return@LaunchedEffect
+        }
+
+        userEmail = user.email
+        playerName = user.playerName.orEmpty()
+        serverMessage = ""
+
+        screen = if (
+            user.profileCompleted &&
+            playerName.isNotBlank()
+        ) {
+            "home"
+        } else {
+            "profile"
+        }
+    }
+
     MaterialTheme {
-        when (screen) {
-            "checking" -> LoadingScreen()
+        Box(modifier = Modifier.fillMaxSize()) {
 
-            "diagnostic" -> DiagnosticScreen(
-                message = diagnosticMessage,
-                onContinue = {
-                    screen = "welcome"
+            when (screen) {
+                "checking" -> LoadingScreen()
+
+                "diagnostic" -> DiagnosticScreen(
+                    message = diagnosticMessage,
+                    onContinue = {
+                        screen = "welcome"
+                    }
+                )
+
+                "welcome" -> WelcomeScreen(
+                    onStart = {
+                        screen = "login"
+                    }
+                )
+
+                "login" -> LoginScreen(
+                    onBack = {
+                        screen = "welcome"
+                    },
+                    onCodeSent = { email ->
+                        userEmail = email
+                        screen = "verify"
+                    }
+                )
+
+                "verify" -> VerifyScreen(
+                    email = userEmail,
+                    onBack = {
+                        screen = "login"
+                    },
+                    onVerified = {
+                        savedToken = TokenManager.getToken(context)
+                        screen = "profile"
+                    }
+                )
+
+                "profile" -> ProfileScreen(
+                    email = userEmail,
+                    onProfileCompleted = { name ->
+                        playerName = name
+                        screen = "home"
+                    }
+                )
+
+                "home" -> HomeScreen(playerName)
+            }
+
+            // هشدار اینترنت در بالای صفحه
+            if (!isOnline) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(),
+                    color = Warning
+                ) {
+                    Text(
+                        text = "اینترنت شما قطع است",
+                        color = Navy,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(12.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
                 }
-            )
+            }
 
-            "welcome" -> WelcomeScreen(
-                onStart = {
-                    screen = "login"
+            // پیام خطای ارتباط با سرور
+            if (isOnline && serverMessage.isNotBlank()) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, start = 8.dp, end = 8.dp),
+                    color = Navy,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = serverMessage,
+                            color = White
+                        )
+
+                        Button(
+                            onClick = {
+                                retryKey++
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Green,
+                                contentColor = Navy
+                            )
+                        ) {
+                            Text("تلاش دوباره")
+                        }
+                    }
                 }
-            )
-
-            "login" -> LoginScreen(
-                onBack = {
-                    screen = "welcome"
-                },
-                onCodeSent = { email ->
-                    userEmail = email
-                    screen = "verify"
-                }
-            )
-
-            "verify" -> VerifyScreen(
-                email = userEmail,
-                onBack = {
-                    screen = "login"
-                },
-                onVerified = {
-                    screen = "profile"
-                }
-            )
-
-            "profile" -> ProfileScreen(
-                email = userEmail,
-                onProfileCompleted = { name ->
-                    playerName = name
-                    screen = "home"
-                }
-            )
-
-            "home" -> HomeScreen(playerName)
+            }
         }
     }
 }
@@ -163,9 +324,7 @@ fun DiagnosticScreen(
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 "بررسی ورود کی‌یار",
                 color = Green,
@@ -175,11 +334,7 @@ fun DiagnosticScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            Text(
-                message,
-                color = White,
-                fontSize = 16.sp
-            )
+            Text(message, color = White, fontSize = 16.sp)
 
             Spacer(modifier = Modifier.height(28.dp))
 
@@ -207,10 +362,7 @@ fun LoadingScreen() {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = Green)
             Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                "در حال بررسی حساب کاربری...",
-                color = White
-            )
+            Text("در حال بررسی حساب کاربری...", color = White)
         }
     }
 }
@@ -245,10 +397,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                "ورزش، رقابت، تجربه بهتر",
-                color = Gray
-            )
+            Text("ورزش، رقابت، تجربه بهتر", color = Gray)
 
             Spacer(modifier = Modifier.height(36.dp))
 
@@ -300,10 +449,7 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Text(
-            "برای ادامه، ایمیل خود را وارد کنید",
-            color = Gray
-        )
+        Text("برای ادامه، ایمیل خود را وارد کنید", color = Gray)
 
         Spacer(modifier = Modifier.height(32.dp))
 
@@ -352,8 +498,7 @@ fun LoginScreen(
                             isLoading = true
                             message = ""
 
-                            val result =
-                                ApiClient.sendCode(cleanEmail)
+                            val result = ApiClient.sendCode(cleanEmail)
 
                             isLoading = false
                             message = result.message
@@ -457,8 +602,7 @@ fun VerifyScreen(
                         isLoading = true
                         message = ""
 
-                        val result =
-                            ApiClient.verifyCode(email, code)
+                        val result = ApiClient.verifyCode(email, code)
 
                         isLoading = false
                         message = result.message
@@ -522,7 +666,11 @@ fun HomeScreen(playerName: String) {
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            "خوش آمدی $playerName",
+            if (playerName.isNotBlank()) {
+                "خوش آمدی $playerName"
+            } else {
+                "خوش آمدی"
+            },
             color = White,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold
@@ -530,10 +678,7 @@ fun HomeScreen(playerName: String) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Text(
-            "به کی‌یار خوش آمدی!",
-            color = Gray
-        )
+        Text("به کی‌یار خوش آمدی!", color = Gray)
     }
 }
 
