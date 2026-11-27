@@ -134,7 +134,6 @@ fun KiyarApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isOnline = rememberInternetConnection()
 
-    // خواندن توکن ذخیره‌شده
     LaunchedEffect(Unit) {
         try {
             if (!TokenManager.hasSavedToken(context)) {
@@ -152,8 +151,6 @@ fun KiyarApp() {
             }
 
             savedToken = token
-
-            // تا زمان بررسی سرور، کاربر را از حساب خارج نمی‌کنیم.
             screen = "home"
 
         } catch (e: Exception) {
@@ -162,7 +159,6 @@ fun KiyarApp() {
         }
     }
 
-    // بررسی حساب هنگام اتصال اینترنت
     LaunchedEffect(isOnline, savedToken, retryKey) {
         val token = savedToken ?: return@LaunchedEffect
 
@@ -176,7 +172,6 @@ fun KiyarApp() {
         val user = ApiClient.getCurrentUser(token)
 
         if (user == null) {
-            // پاسخ نامعتبر یا خطای ارتباط؛ توکن را حذف نمی‌کنیم.
             serverMessage =
                 "اتصال برقرار است، اما سرور پاسخ معتبر نداد. دوباره تلاش کنید."
             return@LaunchedEffect
@@ -257,7 +252,6 @@ fun KiyarApp() {
                 "home" -> HomeScreen(playerName)
             }
 
-            // هشدار اینترنت در بالای صفحه
             if (!isOnline) {
                 Surface(
                     modifier = Modifier
@@ -275,7 +269,6 @@ fun KiyarApp() {
                 }
             }
 
-            // پیام خطای ارتباط با سرور
             if (isOnline && serverMessage.isNotBlank()) {
                 Surface(
                     modifier = Modifier
@@ -424,6 +417,7 @@ fun LoginScreen(
     onCodeSent: (String) -> Unit
 ) {
     var email by remember { mutableStateOf("") }
+    var referralCode by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var messageIsError by remember { mutableStateOf(true) }
     var isLoading by remember { mutableStateOf(false) }
@@ -438,7 +432,7 @@ fun LoginScreen(
             fontWeight = FontWeight.ExtraBold
         )
 
-        Spacer(modifier = Modifier.height(30.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         Text(
             "ورود یا ثبت‌نام",
@@ -451,7 +445,7 @@ fun LoginScreen(
 
         Text("برای ادامه، ایمیل خود را وارد کنید", color = Gray)
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
             value = email,
@@ -470,17 +464,61 @@ fun LoginScreen(
             colors = authFieldColors()
         )
 
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = referralCode,
+            onValueChange = { value ->
+                referralCode = value
+                    .uppercase()
+                    .filter {
+                        it in 'A'..'Z' ||
+                        it in '0'..'9' ||
+                        it == '-'
+                    }
+                    .take(20)
+
+                message = ""
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isLoading,
+            singleLine = true,
+            label = { Text("کد دعوت دوستان (اختیاری)") },
+            placeholder = { Text("مثلاً KIYAR-A82K9") },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Ascii
+            ),
+            shape = RoundedCornerShape(14.dp),
+            colors = authFieldColors()
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            "اگر کد دعوت ندارید، این قسمت را خالی بگذارید.",
+            color = Gray,
+            fontSize = 12.sp
+        )
+
         AuthMessage(message, messageIsError)
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         Button(
             onClick = {
                 val cleanEmail = email.trim()
+                val cleanReferralCode = referralCode.trim()
+
                 val validEmail =
                     android.util.Patterns.EMAIL_ADDRESS
                         .matcher(cleanEmail)
                         .matches()
+
+                val validReferralCode =
+                    cleanReferralCode.isBlank() ||
+                    cleanReferralCode.matches(
+                        Regex("^[A-Z0-9-]{4,20}$")
+                    )
 
                 when {
                     cleanEmail.isBlank() -> {
@@ -493,12 +531,20 @@ fun LoginScreen(
                         messageIsError = true
                     }
 
+                    !validReferralCode -> {
+                        message = "ساختار کد دعوت صحیح نیست"
+                        messageIsError = true
+                    }
+
                     else -> {
                         scope.launch {
                             isLoading = true
                             message = ""
 
-                            val result = ApiClient.sendCode(cleanEmail)
+                            val result = ApiClient.sendCode(
+                                cleanEmail,
+                                cleanReferralCode.ifBlank { null }
+                            )
 
                             isLoading = false
                             message = result.message
