@@ -5,9 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,7 +52,9 @@ fun MainNavigation(
                         selectedTab = KiyarTab.HOME
                         onTabSelected(KiyarTab.HOME)
                     },
-                    icon = { Icon(Icons.Default.Home, null) },
+                    icon = {
+                        Icon(Icons.Default.Home, null)
+                    },
                     label = { Text("خانه") },
                     colors = navColors()
                 )
@@ -65,7 +66,7 @@ fun MainNavigation(
                         onTabSelected(KiyarTab.SESSIONS)
                     },
                     icon = {
-                        Icon(Icons.Default.SportsSoccer, null)
+                        Icon(Icons.Default.Favorite, null)
                     },
                     label = { Text("سانس‌ها") },
                     colors = navColors()
@@ -101,7 +102,9 @@ fun MainNavigation(
                         selectedTab = KiyarTab.INVITE
                         onTabSelected(KiyarTab.INVITE)
                     },
-                    icon = { Icon(Icons.Default.People, null) },
+                    icon = {
+                        Icon(Icons.Default.Person, null)
+                    },
                     label = { Text("دعوت") },
                     colors = navColors()
                 )
@@ -112,7 +115,9 @@ fun MainNavigation(
                         selectedTab = KiyarTab.PROFILE
                         onTabSelected(KiyarTab.PROFILE)
                     },
-                    icon = { Icon(Icons.Default.Person, null) },
+                    icon = {
+                        Icon(Icons.Default.Person, null)
+                    },
                     label = { Text("پروفایل") },
                     colors = navColors()
                 )
@@ -129,7 +134,7 @@ fun MainNavigation(
             when (selectedTab) {
                 KiyarTab.HOME -> {
                     Text(
-                        "سلام ${playerName.ifBlank { "بازیکن" }} 👋",
+                        "سلام ${playerName.ifBlank { "بازیکن" }}",
                         color = Color.White,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
