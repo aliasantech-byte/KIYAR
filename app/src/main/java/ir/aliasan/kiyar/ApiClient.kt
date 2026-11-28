@@ -11,6 +11,12 @@ data class ApiResult(
     val message: String
 )
 
+data class CreditsResult(
+    val success: Boolean,
+    val message: String,
+    val credits: Int = 0
+)
+
 object ApiClient {
 
     private const val BASE_URL =
@@ -163,6 +169,41 @@ object ApiClient {
 
         } catch (e: Exception) {
             null
+        }
+    }
+
+    // دریافت موجودی اعتبار کاربر
+    suspend fun getCredits(
+        token: String
+    ): CreditsResult {
+        return try {
+            val response = get("credits.php", token)
+
+            val success = response.optBoolean(
+                "success",
+                false
+            )
+
+            val data = response.optJSONObject("data")
+
+            CreditsResult(
+                success = success,
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                ),
+                credits = if (success) {
+                    data?.optInt("credits", 0) ?: 0
+                } else {
+                    0
+                }
+            )
+
+        } catch (e: Exception) {
+            CreditsResult(
+                success = false,
+                message = "ارتباط با سرور برقرار نشد."
+            )
         }
     }
 
