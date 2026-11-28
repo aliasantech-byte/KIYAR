@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -123,6 +124,7 @@ fun KiyarApp() {
     var screen by remember { mutableStateOf("checking") }
     var userEmail by remember { mutableStateOf("") }
     var playerName by remember { mutableStateOf("") }
+
     var diagnosticMessage by remember {
         mutableStateOf("در حال شروع بررسی...")
     }
@@ -249,7 +251,11 @@ fun KiyarApp() {
                     }
                 )
 
-                "home" -> HomeScreen(playerName)
+                "home" -> HomeScreen(
+                    playerName = playerName,
+                    token = savedToken,
+                    isOnline = isOnline
+                )
             }
 
             if (!isOnline) {
@@ -264,7 +270,7 @@ fun KiyarApp() {
                         color = Navy,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(12.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -700,7 +706,45 @@ fun VerifyScreen(
 }
 
 @Composable
-fun HomeScreen(playerName: String) {
+fun HomeScreen(
+    playerName: String,
+    token: String?,
+    isOnline: Boolean
+) {
+    var credits by remember { mutableIntStateOf(0) }
+    var isLoadingCredits by remember { mutableStateOf(false) }
+    var creditsMessage by remember { mutableStateOf("") }
+
+    var refreshKey by remember { mutableIntStateOf(0) }
+
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(token, isOnline, refreshKey) {
+        if (token.isNullOrBlank()) {
+            creditsMessage = "اطلاعات ورود در دسترس نیست."
+            return@LaunchedEffect
+        }
+
+        if (!isOnline) {
+            creditsMessage = "برای دریافت اعتبار، اینترنت را وصل کنید."
+            return@LaunchedEffect
+        }
+
+        isLoadingCredits = true
+        creditsMessage = ""
+
+        val result = ApiClient.getCredits(token)
+
+        isLoadingCredits = false
+
+        if (result.success) {
+            credits = result.credits
+            creditsMessage = ""
+        } else {
+            creditsMessage = result.message
+        }
+    }
+
     AuthBackground {
         Text(
             "KIYAR",
@@ -725,6 +769,86 @@ fun HomeScreen(playerName: String) {
         Spacer(modifier = Modifier.height(12.dp))
 
         Text("به کی‌یار خوش آمدی!", color = Gray)
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = Color(0xFF1B2B48)
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    "اعتبار ایجاد سانس",
+                    color = White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (isLoadingCredits) {
+                    CircularProgressIndicator(
+                        color = Green,
+                        modifier = Modifier.size(32.dp)
+                    )
+                } else {
+                    Text(
+                        text = credits.toString(),
+                        color = Green,
+                        fontSize = 42.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+
+                    Text(
+                        "اعتبار باقی‌مانده",
+                        color = Gray,
+                        fontSize = 13.sp
+                    )
+                }
+
+                if (creditsMessage.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = creditsMessage,
+                        color = Red,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        refreshKey++
+                    },
+                    enabled = !isLoadingCredits && isOnline,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = Green
+                    )
+                ) {
+                    Text("به‌روزرسانی اعتبار")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(
+            "امکانات سانس و بازیکنان به‌زودی در دسترس قرار می‌گیرند.",
+            color = Gray,
+            textAlign = TextAlign.Center,
+            fontSize = 13.sp
+        )
     }
 }
 
