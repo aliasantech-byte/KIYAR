@@ -10,9 +10,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +51,8 @@ private val White = Color(0xFFFFFFFF)
 private val Gray = Color(0xFFB8C2D1)
 private val Red = Color(0xFFFF7777)
 private val Warning = Color(0xFFFFB74D)
+private val NavBackground = Color(0xFF172743)
+private val CardBackground = Color(0xFF1B2B48)
 
 private fun hasInternet(context: Context): Boolean {
     return try {
@@ -310,6 +324,7 @@ fun KiyarApp() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainHomeScreen(
     playerName: String,
@@ -319,13 +334,17 @@ fun MainHomeScreen(
     var credits by remember { mutableIntStateOf(0) }
     var isLoadingCredits by remember { mutableStateOf(false) }
     var creditsMessage by remember { mutableStateOf("") }
-    var refreshKey by remember { mutableIntStateOf(0) }
+    var isRefreshing by remember { mutableStateOf(false) }
 
     var selectedTab by remember {
         mutableStateOf(KiyarTab.HOME)
     }
 
-    LaunchedEffect(token, isOnline, refreshKey) {
+    val scope = rememberCoroutineScope()
+    val pullRefreshState = rememberPullToRefreshState()
+
+    // دریافت اولیه اعتبار
+    LaunchedEffect(token, isOnline) {
         if (token.isNullOrBlank()) {
             creditsMessage = "اطلاعات ورود در دسترس نیست."
             return@LaunchedEffect
@@ -339,15 +358,53 @@ fun MainHomeScreen(
         isLoadingCredits = true
         creditsMessage = ""
 
-        val result = ApiClient.getCredits(token)
+        try {
+            val result = ApiClient.getCredits(token)
 
-        isLoadingCredits = false
+            if (result.success) {
+                credits = result.credits
+                creditsMessage = ""
+            } else {
+                creditsMessage = result.message
+            }
+        } catch (e: Exception) {
+            creditsMessage = "دریافت اعتبار با مشکل مواجه شد."
+        } finally {
+            isLoadingCredits = false
+        }
+    }
 
-        if (result.success) {
-            credits = result.credits
-            creditsMessage = ""
-        } else {
-            creditsMessage = result.message
+    // تازه‌سازی اطلاعات از هر پنج تب
+    fun refreshContent() {
+        scope.launch {
+            if (isRefreshing) return@launch
+
+            isRefreshing = true
+
+            try {
+                if (token.isNullOrBlank()) {
+                    creditsMessage = "اطلاعات ورود در دسترس نیست."
+                    return@launch
+                }
+
+                if (!isOnline) {
+                    creditsMessage = "برای تازه‌سازی، اینترنت را وصل کنید."
+                    return@launch
+                }
+
+                val result = ApiClient.getCredits(token)
+
+                if (result.success) {
+                    credits = result.credits
+                    creditsMessage = ""
+                } else {
+                    creditsMessage = result.message
+                }
+            } catch (e: Exception) {
+                creditsMessage = "تازه‌سازی اطلاعات انجام نشد."
+            } finally {
+                isRefreshing = false
+            }
         }
     }
 
@@ -355,192 +412,280 @@ fun MainHomeScreen(
         containerColor = Navy,
         bottomBar = {
             NavigationBar(
-                containerColor = Color(0xFF172743)
+                containerColor = NavBackground,
+                contentColor = White,
+                tonalElevation = 8.dp
             ) {
                 NavigationBarItem(
                     selected = selectedTab == KiyarTab.HOME,
-                    onClick = { selectedTab = KiyarTab.HOME },
-                    icon = { Text("⌂", fontSize = 23.sp) },
+                    onClick = {
+                        selectedTab = KiyarTab.HOME
+                    },
+                    icon = {
+                        Icon(
+                            Icons.Filled.Home,
+                            contentDescription = "خانه"
+                        )
+                    },
                     label = { Text("خانه") },
                     colors = bottomNavColors()
                 )
 
                 NavigationBarItem(
                     selected = selectedTab == KiyarTab.SESSIONS,
-                    onClick = { selectedTab = KiyarTab.SESSIONS },
-                    icon = { Text("⚽", fontSize = 20.sp) },
+                    onClick = {
+                        selectedTab = KiyarTab.SESSIONS
+                    },
+                    icon = {
+                        Icon(
+                            Icons.Filled.DateRange,
+                            contentDescription = "سانس‌ها"
+                        )
+                    },
                     label = { Text("سانس‌ها") },
                     colors = bottomNavColors()
                 )
 
                 NavigationBarItem(
                     selected = selectedTab == KiyarTab.CREATE,
-                    onClick = { selectedTab = KiyarTab.CREATE },
+                    onClick = {
+                        selectedTab = KiyarTab.CREATE
+                    },
                     icon = {
-                        Text(
-                            "＋",
+                        Surface(
+                            modifier = Modifier.size(44.dp),
+                            shape = CircleShape,
                             color = Green,
-                            fontSize = 29.sp,
+                            shadowElevation = 5.dp
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Filled.Add,
+                                    contentDescription = "ایجاد سانس",
+                                    tint = Navy,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                        }
+                    },
+                    label = {
+                        Text(
+                            "ایجاد",
+                            color = Green,
                             fontWeight = FontWeight.Bold
                         )
                     },
-                    label = {
-                        Text("ایجاد", color = Green)
-                    },
-                    colors = bottomNavColors()
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Navy,
+                        selectedTextColor = Green,
+                        unselectedIconColor = Navy,
+                        unselectedTextColor = Green,
+                        indicatorColor = Color.Transparent
+                    )
                 )
 
                 NavigationBarItem(
                     selected = selectedTab == KiyarTab.INVITE,
-                    onClick = { selectedTab = KiyarTab.INVITE },
-                    icon = { Text("♧", fontSize = 23.sp) },
+                    onClick = {
+                        selectedTab = KiyarTab.INVITE
+                    },
+                    icon = {
+                        Icon(
+                            Icons.Filled.Share,
+                            contentDescription = "دعوت دوستان"
+                        )
+                    },
                     label = { Text("دعوت") },
                     colors = bottomNavColors()
                 )
 
                 NavigationBarItem(
                     selected = selectedTab == KiyarTab.PROFILE,
-                    onClick = { selectedTab = KiyarTab.PROFILE },
-                    icon = { Text("●", fontSize = 20.sp) },
+                    onClick = {
+                        selectedTab = KiyarTab.PROFILE
+                    },
+                    icon = {
+                        Icon(
+                            Icons.Filled.Person,
+                            contentDescription = "پروفایل"
+                        )
+                    },
                     label = { Text("پروفایل") },
                     colors = bottomNavColors()
                 )
             }
         }
     ) { padding ->
-        Column(
+
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                refreshContent()
+            },
+            state = pullRefreshState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(Navy)
-                .padding(20.dp)
+                .background(Navy),
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullRefreshState,
+                    isRefreshing = isRefreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    color = Green,
+                    containerColor = Color(0xFF263B5D)
+                )
+            }
         ) {
-            when (selectedTab) {
-                KiyarTab.HOME -> {
-                    Text(
-                        "KIYAR",
-                        color = Green,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    Text(
-                        if (playerName.isNotBlank()) {
-                            "خوش آمدی $playerName"
-                        } else {
-                            "خوش آمدی"
-                        },
-                        color = White,
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(Modifier.height(22.dp))
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFF1B2B48)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp)
+            ) {
+                when (selectedTab) {
+                    KiyarTab.HOME -> {
+                        Text(
+                            "KIYAR",
+                            color = Green,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(22.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                "اعتبار ایجاد سانس",
-                                color = White,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
 
-                            Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(16.dp))
 
-                            if (isLoadingCredits) {
-                                CircularProgressIndicator(
-                                    color = Green,
-                                    modifier = Modifier.size(32.dp)
-                                )
+                        Text(
+                            if (playerName.isNotBlank()) {
+                                "خوش آمدی $playerName"
                             } else {
-                                Text(
-                                    credits.toString(),
-                                    color = Green,
-                                    fontSize = 42.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
+                                "خوش آمدی"
+                            },
+                            color = White,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold
+                        )
 
-                                Text(
-                                    "اعتبار باقی‌مانده",
-                                    color = Gray,
-                                    fontSize = 13.sp
-                                )
-                            }
+                        Spacer(Modifier.height(22.dp))
 
-                            if (creditsMessage.isNotBlank()) {
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    creditsMessage,
-                                    color = Red,
-                                    fontSize = 12.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-
-                            Spacer(Modifier.height(14.dp))
-
-                            OutlinedButton(
-                                onClick = { refreshKey++ },
-                                enabled = !isLoadingCredits && isOnline
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = CardBackground
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    "به‌روزرسانی اعتبار",
-                                    color = Green
+                                    "اعتبار ایجاد سانس",
+                                    color = White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
+
+                                Spacer(Modifier.height(14.dp))
+
+                                if (isLoadingCredits) {
+                                    CircularProgressIndicator(
+                                        color = Green,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        credits.toString(),
+                                        color = Green,
+                                        fontSize = 42.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+
+                                    Text(
+                                        "اعتبار باقی‌مانده",
+                                        color = Gray,
+                                        fontSize = 13.sp
+                                    )
+                                }
+
+                                if (creditsMessage.isNotBlank()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        creditsMessage,
+                                        color = Red,
+                                        fontSize = 12.sp,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+
+                                Spacer(Modifier.height(14.dp))
+
+                                OutlinedButton(
+                                    onClick = {
+                                        refreshContent()
+                                    },
+                                    enabled = !isLoadingCredits &&
+                                        !isRefreshing &&
+                                        isOnline
+                                ) {
+                                    Text(
+                                        "به‌روزرسانی اعتبار",
+                                        color = Green
+                                    )
+                                }
                             }
                         }
+
+                        Spacer(Modifier.height(24.dp))
+
+                        Text(
+                            "به کی‌یار خوش آمدی!",
+                            color = White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Text(
+                            "برای پیدا کردن هم‌تیمی و ساخت سانس فوتسال آماده‌ای؟",
+                            color = Gray,
+                            fontSize = 14.sp
+                        )
                     }
 
-                    Spacer(Modifier.height(24.dp))
-
-                    Text(
-                        "به کی‌یار خوش آمدی!",
-                        color = White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
+                    KiyarTab.SESSIONS -> PlaceholderHomeTab(
+                        "سانس‌های من",
+                        "سانس‌های فعال و آینده تو اینجا نمایش داده می‌شوند."
                     )
 
-                    Spacer(Modifier.height(8.dp))
+                    KiyarTab.CREATE -> PlaceholderHomeTab(
+                        "ایجاد سانس",
+                        "در این بخش می‌توانی سانس فوتسال جدید ایجاد کنی."
+                    )
 
-                    Text(
-                        "برای پیدا کردن هم‌تیمی و ساخت سانس فوتسال آماده‌ای؟",
-                        color = Gray,
-                        fontSize = 14.sp
+                    KiyarTab.INVITE -> PlaceholderHomeTab(
+                        "دعوت دوستان",
+                        "کد دعوت اختصاصی تو در این بخش نمایش داده می‌شود."
+                    )
+
+                    KiyarTab.PROFILE -> PlaceholderHomeTab(
+                        "پروفایل",
+                        "اطلاعات حساب کاربری تو در این بخش قرار می‌گیرد."
                     )
                 }
 
-                KiyarTab.SESSIONS -> PlaceholderHomeTab(
-                    "سانس‌های من",
-                    "سانس‌های فعال و آینده تو اینجا نمایش داده می‌شوند."
-                )
+                Spacer(Modifier.height(30.dp))
 
-                KiyarTab.CREATE -> PlaceholderHomeTab(
-                    "ایجاد سانس",
-                    "در این بخش می‌توانی سانس فوتسال جدید ایجاد کنی."
-                )
-
-                KiyarTab.INVITE -> PlaceholderHomeTab(
-                    "دعوت دوستان",
-                    "کد دعوت اختصاصی تو در این بخش نمایش داده می‌شود."
-                )
-
-                KiyarTab.PROFILE -> PlaceholderHomeTab(
-                    "پروفایل",
-                    "اطلاعات حساب کاربری تو در این بخش قرار می‌گیرد."
+                Text(
+                    "برای تازه‌سازی، صفحه را به سمت پایین بکش.",
+                    color = Gray,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -553,7 +698,9 @@ private fun PlaceholderHomeTab(
     description: String
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(420.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
