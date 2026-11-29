@@ -343,7 +343,6 @@ fun MainHomeScreen(
     val scope = rememberCoroutineScope()
     val pullRefreshState = rememberPullToRefreshState()
 
-    // دریافت اولیه اعتبار
     LaunchedEffect(token, isOnline) {
         if (token.isNullOrBlank()) {
             creditsMessage = "اطلاعات ورود در دسترس نیست."
@@ -374,7 +373,6 @@ fun MainHomeScreen(
         }
     }
 
-    // تازه‌سازی اطلاعات از هر پنج تب
     fun refreshContent() {
         scope.launch {
             if (isRefreshing) return@launch
@@ -662,9 +660,13 @@ fun MainHomeScreen(
                         "سانس‌های فعال و آینده تو اینجا نمایش داده می‌شوند."
                     )
 
-                    KiyarTab.CREATE -> PlaceholderHomeTab(
-                        "ایجاد سانس",
-                        "در این بخش می‌توانی سانس فوتسال جدید ایجاد کنی."
+                    KiyarTab.CREATE -> CreateSessionScreen(
+                        token = token,
+                        isOnline = isOnline,
+                        credits = credits,
+                        onCreditsUpdated = { newCredits ->
+                            credits = newCredits
+                        }
                     )
 
                     KiyarTab.INVITE -> PlaceholderHomeTab(
@@ -690,6 +692,399 @@ fun MainHomeScreen(
             }
         }
     }
+}
+
+@Composable
+private fun CreateSessionScreen(
+    token: String?,
+    isOnline: Boolean,
+    credits: Int,
+    onCreditsUpdated: (Int) -> Unit
+) {
+    var city by remember { mutableStateOf("") }
+    var venueName by remember { mutableStateOf("") }
+    var sessionDate by remember { mutableStateOf("") }
+    var startTime by remember { mutableStateOf("") }
+    var capacity by remember { mutableStateOf("12") }
+    var description by remember { mutableStateOf("") }
+
+    var isSubmitting by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var messageIsError by remember { mutableStateOf(true) }
+    var createdSessionId by remember { mutableStateOf<Long?>(null) }
+
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            "ایجاد سانس فوتسال",
+            color = Green,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            "اطلاعات بازی خود را وارد کن و هم‌تیمی‌هایت را دعوت کن.",
+            color = Gray,
+            fontSize = 14.sp
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = CardBackground
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        "اعتبار شما",
+                        color = White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "هر سانس یک اعتبار مصرف می‌کند.",
+                        color = Gray,
+                        fontSize = 12.sp
+                    )
+                }
+
+                Text(
+                    credits.toString(),
+                    color = Green,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        SessionTextField(
+            value = city,
+            onValueChange = {
+                city = it
+                message = ""
+            },
+            label = "شهر",
+            placeholder = "مثلاً تهران"
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        SessionTextField(
+            value = venueName,
+            onValueChange = {
+                venueName = it
+                message = ""
+            },
+            label = "نام سالن فوتسال",
+            placeholder = "مثلاً سالن آزادی"
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        SessionTextField(
+            value = sessionDate,
+            onValueChange = {
+                sessionDate = it.filter { c ->
+                    c.isDigit() || c == '-'
+                }.take(10)
+                message = ""
+            },
+            label = "تاریخ برگزاری",
+            placeholder = "2026-12-05",
+            keyboardType = KeyboardType.Ascii
+        )
+
+        Text(
+            "تاریخ را به شکل سال-ماه-روز وارد کن.",
+            color = Gray,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 5.dp)
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        SessionTextField(
+            value = startTime,
+            onValueChange = {
+                startTime = it.filter { c ->
+                    c.isDigit() || c == ':'
+                }.take(5)
+                message = ""
+            },
+            label = "ساعت شروع",
+            placeholder = "18:30",
+            keyboardType = KeyboardType.Ascii
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        SessionTextField(
+            value = capacity,
+            onValueChange = {
+                capacity = it.filter(Char::isDigit).take(2)
+                message = ""
+            },
+            label = "ظرفیت کل بازیکنان",
+            placeholder = "12",
+            keyboardType = KeyboardType.Number
+        )
+
+        Text(
+            "ظرفیت مجاز بین ۲ تا ۳۰ نفر است.",
+            color = Gray,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 5.dp)
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        SessionTextField(
+            value = description,
+            onValueChange = {
+                description = it.take(1000)
+                message = ""
+            },
+            label = "توضیحات (اختیاری)",
+            placeholder = "توضیحات مربوط به بازی...",
+            singleLine = false,
+            minLines = 3
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        if (credits <= 0) {
+            Text(
+                "برای ایجاد سانس به اعتبار نیاز داری.",
+                color = Warning,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(10.dp))
+        }
+
+        if (!isOnline) {
+            Text(
+                "برای ایجاد سانس، اتصال اینترنت لازم است.",
+                color = Warning,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(10.dp))
+        }
+
+        if (message.isNotBlank()) {
+            Text(
+                text = message,
+                color = if (messageIsError) Red else Green,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(8.dp))
+        }
+
+        if (createdSessionId != null) {
+            Text(
+                "شناسه سانس: $createdSessionId",
+                color = Green,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(Modifier.height(10.dp))
+        }
+
+        Button(
+            onClick = {
+                val cleanCity = city.trim()
+                val cleanVenue = venueName.trim()
+                val cleanDate = sessionDate.trim()
+                val cleanTime = startTime.trim()
+                val cleanCapacity = capacity.toIntOrNull()
+
+                when {
+                    token.isNullOrBlank() -> {
+                        message = "اطلاعات ورود معتبر نیست."
+                        messageIsError = true
+                    }
+
+                    !isOnline -> {
+                        message = "ابتدا اتصال اینترنت را بررسی کن."
+                        messageIsError = true
+                    }
+
+                    credits < 1 -> {
+                        message = "اعتبار کافی برای ایجاد سانس نداری."
+                        messageIsError = true
+                    }
+
+                    cleanCity.isBlank() -> {
+                        message = "لطفاً شهر را وارد کن."
+                        messageIsError = true
+                    }
+
+                    cleanVenue.isBlank() -> {
+                        message = "لطفاً نام سالن را وارد کن."
+                        messageIsError = true
+                    }
+
+                    !cleanDate.matches(
+                        Regex("^\\d{4}-\\d{2}-\\d{2}$")
+                    ) -> {
+                        message = "تاریخ را به شکل 2026-12-05 وارد کن."
+                        messageIsError = true
+                    }
+
+                    !cleanTime.matches(
+                        Regex("^(?:[01]\\d|2[0-3]):[0-5]\\d$")
+                    ) -> {
+                        message = "ساعت را به شکل 18:30 وارد کن."
+                        messageIsError = true
+                    }
+
+                    cleanCapacity == null ||
+                        cleanCapacity !in 2..30 -> {
+                        message = "ظرفیت باید بین ۲ تا ۳۰ نفر باشد."
+                        messageIsError = true
+                    }
+
+                    else -> {
+                        scope.launch {
+                            isSubmitting = true
+                            message = ""
+                            createdSessionId = null
+
+                            val result = ApiClient.createSession(
+                                token = token,
+                                city = cleanCity,
+                                venueName = cleanVenue,
+                                sessionDate = cleanDate,
+                                startTime = cleanTime,
+                                capacity = cleanCapacity,
+                                description = description.trim()
+                            )
+
+                            isSubmitting = false
+                            message = result.message
+                            messageIsError = !result.success
+
+                            if (result.success) {
+                                onCreditsUpdated(result.credits)
+                                createdSessionId = result.sessionId
+
+                                city = ""
+                                venueName = ""
+                                sessionDate = ""
+                                startTime = ""
+                                capacity = "12"
+                                description = ""
+                            } else {
+                                // در صورت خطا، موجودی را از سرور دوباره می‌خوانیم.
+                                val latestCredits =
+                                    ApiClient.getCredits(token)
+
+                                if (latestCredits.success) {
+                                    onCreditsUpdated(
+                                        latestCredits.credits
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            enabled = !isSubmitting &&
+                isOnline &&
+                !token.isNullOrBlank() &&
+                credits > 0,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Green,
+                contentColor = Navy,
+                disabledContainerColor = Gray
+            ),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            if (isSubmitting) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    color = Navy,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Text(
+                    "ایجاد سانس",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            "ورود بازیکنان به سانس رایگان است.",
+            color = Gray,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun SessionTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String = "",
+    keyboardType: KeyboardType = KeyboardType.Text,
+    singleLine: Boolean = true,
+    minLines: Int = 1
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = singleLine,
+        minLines = minLines,
+        label = { Text(label) },
+        placeholder = {
+            if (placeholder.isNotBlank()) {
+                Text(placeholder)
+            }
+        },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboardType
+        ),
+        shape = RoundedCornerShape(14.dp),
+        colors = authFieldColors()
+    )
 }
 
 @Composable
