@@ -17,6 +17,13 @@ data class CreditsResult(
     val credits: Int = 0
 )
 
+data class CreateSessionResult(
+    val success: Boolean,
+    val message: String,
+    val sessionId: Long? = null,
+    val credits: Int = 0
+)
+
 object ApiClient {
 
     private const val BASE_URL =
@@ -201,6 +208,63 @@ object ApiClient {
 
         } catch (e: Exception) {
             CreditsResult(
+                success = false,
+                message = "ارتباط با سرور برقرار نشد."
+            )
+        }
+    }
+
+    // ایجاد سانس جدید
+    suspend fun createSession(
+        token: String,
+        city: String,
+        venueName: String,
+        sessionDate: String,
+        startTime: String,
+        capacity: Int,
+        description: String = ""
+    ): CreateSessionResult {
+
+        return try {
+
+            val body = JSONObject().apply {
+                put("city", city.trim())
+                put("venue_name", venueName.trim())
+                put("session_date", sessionDate)
+                put("start_time", startTime)
+                put("capacity", capacity)
+                put("description", description.trim())
+            }
+
+            val response = post(
+                endpoint = "create-session.php",
+                body = body,
+                token = token
+            )
+
+            val success = response.optBoolean(
+                "success",
+                false
+            )
+
+            val data = response.optJSONObject("data")
+
+            CreateSessionResult(
+                success = success,
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                ),
+                sessionId = data?.optLong(
+                    "session_id",
+                    0L
+                )?.takeIf { it > 0 },
+                credits = data?.optInt("credits", 0) ?: 0
+            )
+
+        } catch (e: Exception) {
+
+            CreateSessionResult(
                 success = false,
                 message = "ارتباط با سرور برقرار نشد."
             )
