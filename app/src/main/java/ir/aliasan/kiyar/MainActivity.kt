@@ -596,7 +596,7 @@ fun MainHomeScreen(
                                     )
                                 } else {
                                     Text(
-                                        credits.toString(),
+                                        persianDigits(credits.toString()),
                                         color = Green,
                                         fontSize = 42.sp,
                                         fontWeight = FontWeight.ExtraBold
@@ -704,8 +704,13 @@ private fun CreateSessionScreen(
     var city by remember { mutableStateOf("") }
     var venueName by remember { mutableStateOf("") }
     var sessionDate by remember { mutableStateOf("") }
+
+    // مقدار ساعت در رابط کاربری با اعداد فارسی نگهداری می‌شود.
     var startTime by remember { mutableStateOf("") }
-    var capacity by remember { mutableStateOf("12") }
+
+    // ظرفیت نیز با اعداد فارسی نمایش داده می‌شود.
+    var capacity by remember { mutableStateOf(persianDigits("12")) }
+
     var description by remember { mutableStateOf("") }
 
     var isSubmitting by remember { mutableStateOf(false) }
@@ -763,7 +768,7 @@ private fun CreateSessionScreen(
                 }
 
                 Text(
-                    credits.toString(),
+                    persianDigits(credits.toString()),
                     color = Green,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -797,21 +802,18 @@ private fun CreateSessionScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        SessionTextField(
+        PersianDatePickerField(
             value = sessionDate,
             onValueChange = {
-                sessionDate = it.filter { c ->
-                    c.isDigit() || c == '-'
-                }.take(10)
+                sessionDate = it
                 message = ""
+                createdSessionId = null
             },
-            label = "تاریخ برگزاری",
-            placeholder = "2026-12-05",
-            keyboardType = KeyboardType.Ascii
+            label = "تاریخ برگزاری"
         )
 
         Text(
-            "تاریخ را به شکل سال-ماه-روز وارد کن.",
+            "تاریخ را از تقویم شمسی انتخاب کن.",
             color = Gray,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 5.dp)
@@ -821,27 +823,41 @@ private fun CreateSessionScreen(
 
         SessionTextField(
             value = startTime,
-            onValueChange = {
-                startTime = it.filter { c ->
-                    c.isDigit() || c == ':'
-                }.take(5)
+            onValueChange = { input ->
+                val normalized = englishDigits(input)
+                val filtered = normalized
+                    .filter { it.isDigit() || it == ':' }
+                    .take(5)
+
+                startTime = persianDigits(filtered)
                 message = ""
             },
             label = "ساعت شروع",
-            placeholder = "18:30",
+            placeholder = "۱۸:۳۰",
             keyboardType = KeyboardType.Ascii
+        )
+
+        Text(
+            "ساعت را به شکل ۲۴ ساعته وارد کن؛ مانند ۱۸:۳۰.",
+            color = Gray,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 5.dp)
         )
 
         Spacer(Modifier.height(12.dp))
 
         SessionTextField(
             value = capacity,
-            onValueChange = {
-                capacity = it.filter(Char::isDigit).take(2)
+            onValueChange = { input ->
+                capacity = persianDigits(
+                    englishDigits(input)
+                        .filter(Char::isDigit)
+                        .take(2)
+                )
                 message = ""
             },
             label = "ظرفیت کل بازیکنان",
-            placeholder = "12",
+            placeholder = "۱۲",
             keyboardType = KeyboardType.Number
         )
 
@@ -906,7 +922,7 @@ private fun CreateSessionScreen(
 
         if (createdSessionId != null) {
             Text(
-                "شناسه سانس: $createdSessionId",
+                "شناسه سانس: ${persianDigits(createdSessionId.toString())}",
                 color = Green,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -921,9 +937,17 @@ private fun CreateSessionScreen(
             onClick = {
                 val cleanCity = city.trim()
                 val cleanVenue = venueName.trim()
-                val cleanDate = sessionDate.trim()
-                val cleanTime = startTime.trim()
-                val cleanCapacity = capacity.toIntOrNull()
+
+                // تاریخ شمسی به تاریخ میلادی استاندارد API تبدیل می‌شود.
+                val gregorianDate = persianDateToGregorian(
+                    sessionDate.trim()
+                )
+
+                // اعداد فارسی ساعت و ظرفیت به انگلیسی تبدیل می‌شوند.
+                val cleanTime = englishDigits(startTime.trim())
+                val cleanCapacity = englishDigits(
+                    capacity.trim()
+                ).toIntOrNull()
 
                 when {
                     token.isNullOrBlank() -> {
@@ -951,17 +975,18 @@ private fun CreateSessionScreen(
                         messageIsError = true
                     }
 
-                    !cleanDate.matches(
-                        Regex("^\\d{4}-\\d{2}-\\d{2}$")
-                    ) -> {
-                        message = "تاریخ را به شکل 2026-12-05 وارد کن."
+                    gregorianDate == null ||
+                        !gregorianDate.matches(
+                            Regex("^\\d{4}-\\d{2}-\\d{2}$")
+                        ) -> {
+                        message = "لطفاً تاریخ برگزاری را از تقویم انتخاب کن."
                         messageIsError = true
                     }
 
                     !cleanTime.matches(
                         Regex("^(?:[01]\\d|2[0-3]):[0-5]\\d$")
                     ) -> {
-                        message = "ساعت را به شکل 18:30 وارد کن."
+                        message = "ساعت را به شکل ۱۸:۳۰ وارد کن."
                         messageIsError = true
                     }
 
@@ -977,40 +1002,46 @@ private fun CreateSessionScreen(
                             message = ""
                             createdSessionId = null
 
-                            val result = ApiClient.createSession(
-                                token = token,
-                                city = cleanCity,
-                                venueName = cleanVenue,
-                                sessionDate = cleanDate,
-                                startTime = cleanTime,
-                                capacity = cleanCapacity,
-                                description = description.trim()
-                            )
+                            try {
+                                val result = ApiClient.createSession(
+                                    token = token,
+                                    city = cleanCity,
+                                    venueName = cleanVenue,
+                                    sessionDate = gregorianDate,
+                                    startTime = cleanTime,
+                                    capacity = cleanCapacity,
+                                    description = description.trim()
+                                )
 
-                            isSubmitting = false
-                            message = result.message
-                            messageIsError = !result.success
+                                message = result.message
+                                messageIsError = !result.success
 
-                            if (result.success) {
-                                onCreditsUpdated(result.credits)
-                                createdSessionId = result.sessionId
+                                if (result.success) {
+                                    onCreditsUpdated(result.credits)
+                                    createdSessionId = result.sessionId
 
-                                city = ""
-                                venueName = ""
-                                sessionDate = ""
-                                startTime = ""
-                                capacity = "12"
-                                description = ""
-                            } else {
-                                // در صورت خطا، موجودی را از سرور دوباره می‌خوانیم.
-                                val latestCredits =
-                                    ApiClient.getCredits(token)
+                                    city = ""
+                                    venueName = ""
+                                    sessionDate = ""
+                                    startTime = ""
+                                    capacity = persianDigits("12")
+                                    description = ""
+                                } else {
+                                    // موجودی واقعی همیشه از سرور دریافت می‌شود.
+                                    val latestCredits =
+                                        ApiClient.getCredits(token)
 
-                                if (latestCredits.success) {
-                                    onCreditsUpdated(
-                                        latestCredits.credits
-                                    )
+                                    if (latestCredits.success) {
+                                        onCreditsUpdated(
+                                            latestCredits.credits
+                                        )
+                                    }
                                 }
+                            } catch (e: Exception) {
+                                message = "ارتباط با سرور هنگام ایجاد سانس ناموفق بود."
+                                messageIsError = true
+                            } finally {
+                                isSubmitting = false
                             }
                         }
                     }
