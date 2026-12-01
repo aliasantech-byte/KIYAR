@@ -284,34 +284,40 @@ fun PersianDatePickerField(
 ) {
     var showPicker by remember { mutableStateOf(false) }
 
-    OutlinedTextField(
-        value = value,
-        onValueChange = {},
-        readOnly = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { showPicker = true },
-        label = { Text("تاریخ برگزاری") },
-        placeholder = { Text("انتخاب تاریخ شمسی") },
-        trailingIcon = {
-            IconButton(onClick = { showPicker = true }) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            enabled = true,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("تاریخ برگزاری") },
+            placeholder = { Text("برای باز کردن تقویم لمس کن") },
+            trailingIcon = {
                 Icon(
                     Icons.Filled.ChevronLeft,
                     contentDescription = "انتخاب تاریخ"
                 )
-            }
-        },
-        shape = RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = Color.White,
-            unfocusedTextColor = Color.White,
-            focusedBorderColor = Color(0xFF25C878),
-            unfocusedBorderColor = Color(0xFFB8C2D1),
-            focusedLabelColor = Color(0xFF25C878),
-            unfocusedLabelColor = Color(0xFFB8C2D1),
-            cursorColor = Color(0xFF25C878)
+            },
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                disabledTextColor = Color.White,
+                focusedBorderColor = Color(0xFF25C878),
+                unfocusedBorderColor = Color(0xFFB8C2D1),
+                focusedLabelColor = Color(0xFF25C878),
+                unfocusedLabelColor = Color(0xFFB8C2D1),
+                cursorColor = Color(0xFF25C878)
+            )
         )
-    )
+
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable { showPicker = true }
+        )
+    }
 
     if (showPicker) {
         PersianCalendarDialog(
