@@ -1,6 +1,5 @@
 package ir.aliasan.kiyar
 
-import android.icu.util.IslamicCalendar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,9 +47,6 @@ private data class JalaliDate(
     val day: Int
 )
 
-private fun floorDiv(a: Int, b: Int): Int =
-    Math.floorDiv(a, b)
-
 private fun jalCal(jy: Int): JalaliInfo {
     val gy = jy + 621
     var leapJ = -14
@@ -63,16 +59,13 @@ private fun jalCal(jy: Int): JalaliInfo {
 
         if (jy < jm) break
 
-        leapJ += (jump / 33) * 8 +
-            ((jump % 33) / 4)
-
+        leapJ += (jump / 33) * 8 + ((jump % 33) / 4)
         jp = jm
     }
 
-    var n = jy - jp
+    val n = jy - jp
 
-    leapJ += (n / 33) * 8 +
-        ((n % 33 + 3) / 4)
+    leapJ += (n / 33) * 8 + ((n % 33 + 3) / 4)
 
     if (jump % 33 == 4 && jump - n == 4) {
         leapJ++
@@ -85,12 +78,14 @@ private fun jalCal(jy: Int): JalaliInfo {
 
     val march = 20 + leapJ - leapG
 
+    var adjustedN = n
+
     if (jump - n < 6) {
-        n = n - jump + ((jump + 4) / 33) * 33
+        adjustedN = n - jump + ((jump + 4) / 33) * 33
     }
 
     var leap = Math.floorMod(
-        Math.floorMod(n + 1, 33) - 1,
+        Math.floorMod(adjustedN + 1, 33) - 1,
         4
     )
 
@@ -104,10 +99,7 @@ private fun gregorianToJdn(
     month: Int,
     day: Int
 ): Int {
-    val calendar = GregorianCalendar(
-        TimeZone.getTimeZone("UTC")
-    )
-
+    val calendar = GregorianCalendar(TimeZone.getTimeZone("UTC"))
     calendar.isLenient = false
     calendar.clear()
     calendar.set(year, month - 1, day, 12, 0, 0)
@@ -116,18 +108,28 @@ private fun gregorianToJdn(
 }
 
 private fun jdnToGregorian(jdn: Int): String {
-    val calendar = GregorianCalendar(
-        TimeZone.getTimeZone("UTC")
-    )
+    val calendar = GregorianCalendar(TimeZone.getTimeZone("UTC"))
 
     calendar.timeInMillis =
         (jdn.toLong() - 2440588L) * 86400000L
 
-    val year = calendar.get(Calendar.YEAR)
-    val month = calendar.get(Calendar.MONTH) + 1
-    val day = calendar.get(Calendar.DAY_OF_MONTH)
+    return "%04d-%02d-%02d".format(
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH) + 1,
+        calendar.get(Calendar.DAY_OF_MONTH)
+    )
+}
 
-    return "%04d-%02d-%02d".format(year, month, day)
+private fun jdnToGregorianParts(jdn: Int): Pair<Int, Int> {
+    val calendar = GregorianCalendar(TimeZone.getTimeZone("UTC"))
+
+    calendar.timeInMillis =
+        (jdn.toLong() - 2440588L) * 86400000L
+
+    return Pair(
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH) + 1
+    )
 }
 
 private fun jalaliToJdn(
@@ -169,9 +171,11 @@ private fun jdnToJalali(jdn: Int): JalaliDate {
 
     if (k >= 0) {
         if (k <= 185) {
-            val jm = 1 + k / 31
-            val jd = k % 31 + 1
-            return JalaliDate(jy, jm, jd)
+            return JalaliDate(
+                jy,
+                1 + k / 31,
+                k % 31 + 1
+            )
         }
 
         k -= 186
@@ -184,23 +188,10 @@ private fun jdnToJalali(jdn: Int): JalaliDate {
         }
     }
 
-    val jm = 7 + k / 30
-    val jd = k % 30 + 1
-
-    return JalaliDate(jy, jm, jd)
-}
-
-private fun jdnToGregorianParts(jdn: Int): Pair<Int, Int> {
-    val calendar = GregorianCalendar(
-        TimeZone.getTimeZone("UTC")
-    )
-
-    calendar.timeInMillis =
-        (jdn.toLong() - 2440588L) * 86400000L
-
-    return Pair(
-        calendar.get(Calendar.YEAR),
-        calendar.get(Calendar.MONTH) + 1
+    return JalaliDate(
+        jy,
+        7 + k / 30,
+        k % 30 + 1
     )
 }
 
@@ -209,10 +200,11 @@ private fun jalaliMonthLength(
     month: Int
 ): Int {
     return when {
-        month <= 6 -> 31
-        month <= 11 -> 30
-        jalCal(year).leap == 0 -> 30
-        else -> 29
+        month in 1..6 -> 31
+        month in 7..11 -> 30
+        month == 12 && jalCal(year).leap == 0 -> 30
+        month == 12 -> 29
+        else -> 0
     }
 }
 
@@ -245,9 +237,9 @@ fun englishDigits(value: String): String {
     return value.map { char ->
         when {
             persian.indexOf(char) >= 0 ->
-                persian.indexOf(char).toString()
+                persian[persian.indexOf(char)].digitToInt().toString()
             arabic.indexOf(char) >= 0 ->
-                arabic.indexOf(char).toString()
+                arabic[arabic.indexOf(char)].digitToInt().toString()
             else -> char.toString()
         }
     }.joinToString("")
@@ -268,13 +260,9 @@ fun persianDateToGregorian(value: String): String? {
 
         if (year !in 1300..1500) return null
         if (month !in 1..12) return null
-        if (day !in 1..jalaliMonthLength(year, month)) {
-            return null
-        }
+        if (day !in 1..jalaliMonthLength(year, month)) return null
 
         val jdn = jalaliToJdn(year, month, day)
-
-        // بررسی معتبر بودن تاریخ
         val check = jdnToJalali(jdn)
 
         if (
@@ -302,9 +290,7 @@ fun PersianDatePickerField(
         readOnly = true,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
-                showPicker = true
-            },
+            .clickable { showPicker = true },
         label = { Text("تاریخ برگزاری") },
         placeholder = { Text("انتخاب تاریخ شمسی") },
         trailingIcon = {
@@ -348,14 +334,14 @@ private fun PersianCalendarDialog(
     val today = remember { currentJalaliDate() }
 
     val initialParts = remember(initialValue) {
-        val normalized = englishDigits(initialValue)
+        val parts = englishDigits(initialValue.trim())
             .replace('-', '/')
             .split('/')
 
-        if (normalized.size == 3) {
-            val y = normalized[0].toIntOrNull()
-            val m = normalized[1].toIntOrNull()
-            val d = normalized[2].toIntOrNull()
+        if (parts.size == 3) {
+            val y = parts[0].toIntOrNull()
+            val m = parts[1].toIntOrNull()
+            val d = parts[2].toIntOrNull()
 
             if (
                 y != null && m != null && d != null &&
@@ -388,14 +374,11 @@ private fun PersianCalendarDialog(
     }
 
     val offset = remember(firstDayJdn) {
-        val calendar = GregorianCalendar(
-            TimeZone.getTimeZone("UTC")
-        )
+        val calendar = GregorianCalendar(TimeZone.getTimeZone("UTC"))
 
         calendar.timeInMillis =
             (firstDayJdn.toLong() - 2440588L) * 86400000L
 
-        // شنبه ابتدای هفته است.
         calendar.get(Calendar.DAY_OF_WEEK) % 7
     }
 
@@ -469,7 +452,7 @@ private fun PersianCalendarDialog(
                 Row(Modifier.fillMaxWidth()) {
                     PersianWeekDays.forEach { day ->
                         Text(
-                            day,
+                            text = day,
                             modifier = Modifier.weight(1f),
                             color = Color(0xFFB8C2D1),
                             textAlign = TextAlign.Center,
@@ -500,6 +483,7 @@ private fun PersianCalendarDialog(
                                     )
 
                                     val isPast = dayJdn < todayJdn
+
                                     val isSelected =
                                         displayedYear == initialParts.year &&
                                         displayedMonth == initialParts.month &&
@@ -515,17 +499,13 @@ private fun PersianCalendarDialog(
                                                     displayedMonth,
                                                     dayNumber
                                                 )
-
-                                                onDateSelected(
-                                                    persianDigits(date)
-                                                )
+                                                onDateSelected(persianDigits(date))
                                             },
                                         shape = RoundedCornerShape(10.dp),
-                                        color = when {
-                                            isSelected ->
-                                                Color(0xFF25C878)
-                                            else ->
-                                                Color.Transparent
+                                        color = if (isSelected) {
+                                            Color(0xFF25C878)
+                                        } else {
+                                            Color.Transparent
                                         }
                                     ) {
                                         Box(
@@ -534,12 +514,9 @@ private fun PersianCalendarDialog(
                                             Text(
                                                 persianDigits(dayNumber.toString()),
                                                 color = when {
-                                                    isPast ->
-                                                        Color(0xFF65738A)
-                                                    isSelected ->
-                                                        Color(0xFF101D35)
-                                                    else ->
-                                                        Color.White
+                                                    isPast -> Color(0xFF65738A)
+                                                    isSelected -> Color(0xFF101D35)
+                                                    else -> Color.White
                                                 },
                                                 fontWeight = if (isSelected) {
                                                     FontWeight.Bold
