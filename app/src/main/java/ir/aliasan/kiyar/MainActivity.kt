@@ -77,6 +77,7 @@ private fun hasInternet(context: Context): Boolean {
 @Composable
 fun rememberInternetConnection(): Boolean {
     val context = androidx.compose.ui.platform.LocalContext.current
+
     var isOnline by remember {
         mutableStateOf(hasInternet(context))
     }
@@ -93,6 +94,7 @@ fun rememberInternetConnection(): Boolean {
             .build()
 
         val callback = object : ConnectivityManager.NetworkCallback() {
+
             override fun onAvailable(network: Network) {
                 isOnline = hasInternet(context)
             }
@@ -705,12 +707,8 @@ private fun CreateSessionScreen(
     var venueName by remember { mutableStateOf("") }
     var sessionDate by remember { mutableStateOf("") }
 
-    // مقدار ساعت در رابط کاربری با اعداد فارسی نگهداری می‌شود.
     var startTime by remember { mutableStateOf("") }
-
-    // ظرفیت نیز با اعداد فارسی نمایش داده می‌شود.
     var capacity by remember { mutableStateOf(persianDigits("12")) }
-
     var description by remember { mutableStateOf("") }
 
     var isSubmitting by remember { mutableStateOf(false) }
@@ -802,14 +800,21 @@ private fun CreateSessionScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        Text(
+            "تاریخ برگزاری",
+            color = White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(bottom = 6.dp)
+        )
+
         PersianDatePickerField(
             value = sessionDate,
-            onValueChange = {
-                sessionDate = it
+            onValueChange = { selectedDate: String ->
+                sessionDate = selectedDate
                 message = ""
                 createdSessionId = null
-            },
-            label = "تاریخ برگزاری"
+            }
         )
 
         Text(
@@ -851,7 +856,7 @@ private fun CreateSessionScreen(
             onValueChange = { input ->
                 capacity = persianDigits(
                     englishDigits(input)
-                        .filter(Char::isDigit)
+                        .filter { it.isDigit() }
                         .take(2)
                 )
                 message = ""
@@ -938,13 +943,12 @@ private fun CreateSessionScreen(
                 val cleanCity = city.trim()
                 val cleanVenue = venueName.trim()
 
-                // تاریخ شمسی به تاریخ میلادی استاندارد API تبدیل می‌شود.
                 val gregorianDate = persianDateToGregorian(
                     sessionDate.trim()
                 )
 
-                // اعداد فارسی ساعت و ظرفیت به انگلیسی تبدیل می‌شوند.
                 val cleanTime = englishDigits(startTime.trim())
+
                 val cleanCapacity = englishDigits(
                     capacity.trim()
                 ).toIntOrNull()
@@ -1027,7 +1031,6 @@ private fun CreateSessionScreen(
                                     capacity = persianDigits("12")
                                     description = ""
                                 } else {
-                                    // موجودی واقعی همیشه از سرور دریافت می‌شود.
                                     val latestCredits =
                                         ApiClient.getCredits(token)
 
@@ -1038,7 +1041,8 @@ private fun CreateSessionScreen(
                                     }
                                 }
                             } catch (e: Exception) {
-                                message = "ارتباط با سرور هنگام ایجاد سانس ناموفق بود."
+                                message =
+                                    "ارتباط با سرور هنگام ایجاد سانس ناموفق بود."
                                 messageIsError = true
                             } finally {
                                 isSubmitting = false
@@ -1388,17 +1392,23 @@ fun LoginScreen(
                             isLoading = true
                             message = ""
 
-                            val result = ApiClient.sendCode(
-                                cleanEmail,
-                                cleanReferralCode.ifBlank { null }
-                            )
+                            try {
+                                val result = ApiClient.sendCode(
+                                    cleanEmail,
+                                    cleanReferralCode.ifBlank { null }
+                                )
 
-                            isLoading = false
-                            message = result.message
-                            messageIsError = !result.success
+                                message = result.message
+                                messageIsError = !result.success
 
-                            if (result.success) {
-                                onCodeSent(cleanEmail)
+                                if (result.success) {
+                                    onCodeSent(cleanEmail)
+                                }
+                            } catch (e: Exception) {
+                                message = "ارتباط با سرور برقرار نشد."
+                                messageIsError = true
+                            } finally {
+                                isLoading = false
                             }
                         }
                     }
@@ -1462,11 +1472,13 @@ fun VerifyScreen(
 
         OutlinedTextField(
             value = code,
-            onValueChange = {
-                if (it.length <= 6 && it.all(Char::isDigit)) {
-                    code = it
-                    message = ""
-                }
+            onValueChange = { input ->
+                val normalized = englishDigits(input)
+                    .filter { it.isDigit() }
+                    .take(6)
+
+                code = persianDigits(normalized)
+                message = ""
             },
             modifier = Modifier.fillMaxWidth(),
             enabled = !isLoading,
@@ -1484,7 +1496,10 @@ fun VerifyScreen(
 
         Button(
             onClick = {
-                if (code.length != 6) {
+                val normalizedCode = englishDigits(code)
+                    .filter { it.isDigit() }
+
+                if (normalizedCode.length != 6) {
                     message = "کد باید شش رقم باشد"
                     messageIsError = true
                 } else {
@@ -1492,27 +1507,37 @@ fun VerifyScreen(
                         isLoading = true
                         message = ""
 
-                        val result = ApiClient.verifyCode(email, code)
+                        try {
+                            val result = ApiClient.verifyCode(
+                                email,
+                                normalizedCode
+                            )
 
-                        isLoading = false
-                        message = result.message
-                        messageIsError = !result.success
+                            message = result.message
+                            messageIsError = !result.success
 
-                        if (result.success) {
-                            val token = result.token
+                            if (result.success) {
+                                val token = result.token
 
-                            if (token.isNullOrBlank()) {
-                                message = "توکن ورود از سرور دریافت نشد"
-                                messageIsError = true
-                            } else {
-                                try {
-                                    TokenManager.saveToken(context, token)
-                                    onVerified()
-                                } catch (e: Exception) {
-                                    message = "ذخیره امن اطلاعات ورود انجام نشد"
+                                if (token.isNullOrBlank()) {
+                                    message = "توکن ورود از سرور دریافت نشد"
                                     messageIsError = true
+                                } else {
+                                    try {
+                                        TokenManager.saveToken(context, token)
+                                        onVerified()
+                                    } catch (e: Exception) {
+                                        message =
+                                            "ذخیره امن اطلاعات ورود انجام نشد"
+                                        messageIsError = true
+                                    }
                                 }
                             }
+                        } catch (e: Exception) {
+                            message = "ارتباط با سرور برقرار نشد."
+                            messageIsError = true
+                        } finally {
+                            isLoading = false
                         }
                     }
                 }
