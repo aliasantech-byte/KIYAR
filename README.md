@@ -1,7 +1,7 @@
 <div dir="rtl" align="right">
 
 <p align="center">
-  <img src="https://img.shields.io/badge/KIYAR-FOOTBALL%20COMMUNITY-16A34A?style=for-the-badge&logo= adidas&logoColor=white" alt="KIYAR" />
+  <img src="https://img.shields.io/badge/KIYAR-FOOTBALL%20COMMUNITY-16A34A?style=for-the-badge&logoColor=white" alt="KIYAR" />
   <img src="https://img.shields.io/badge/Android-Kotlin-7C3AED?style=for-the-badge&logo=android&logoColor=white" alt="Android Kotlin" />
   <img src="https://img.shields.io/badge/Backend-PHP-64748B?style=for-the-badge&logo=php&logoColor=white" alt="PHP" />
 </p>
