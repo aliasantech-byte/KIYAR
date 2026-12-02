@@ -284,6 +284,43 @@ fun persianDateToGregorian(value: String): String? {
     }
 }
 
+
+fun gregorianDateToPersian(value: String): String? {
+    return try {
+        val normalized = englishDigits(value.trim())
+        val parts = normalized.split("-")
+
+        if (parts.size != 3) return null
+
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+
+        if (year !in 1..9999) return null
+        if (month !in 1..12) return null
+        if (day !in 1..31) return null
+
+        val jdn = gregorianToJdn(year, month, day)
+
+        // بررسی معتبر بودن تاریخ میلادی
+        if (jdnToGregorian(jdn) != normalized) {
+            return null
+        }
+
+        val jalali = jdnToJalali(jdn)
+
+        String.format(
+            Locale.US,
+            "%04d/%02d/%02d",
+            jalali.year,
+            jalali.month,
+            jalali.day
+        )
+    } catch (_: Exception) {
+        null
+    }
+}
+
 @Composable
 fun PersianDatePickerField(
     value: String,
