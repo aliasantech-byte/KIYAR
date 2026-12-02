@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.util.Calendar
 import java.util.GregorianCalendar
+import java.util.Locale
 import java.util.TimeZone
 
 private val PersianMonthNames = listOf(
@@ -104,7 +105,9 @@ private fun gregorianToJdn(
     calendar.clear()
     calendar.set(year, month - 1, day, 12, 0, 0)
 
-    return (calendar.timeInMillis / 86400000L + 2440588L).toInt()
+    return (
+        calendar.timeInMillis / 86400000L + 2440588L
+    ).toInt()
 }
 
 private fun jdnToGregorian(jdn: Int): String {
@@ -113,7 +116,9 @@ private fun jdnToGregorian(jdn: Int): String {
     calendar.timeInMillis =
         (jdn.toLong() - 2440588L) * 86400000L
 
-    return "%04d-%02d-%02d".format(
+    return String.format(
+        Locale.US,
+        "%04d-%02d-%02d",
         calendar.get(Calendar.YEAR),
         calendar.get(Calendar.MONTH) + 1,
         calendar.get(Calendar.DAY_OF_MONTH)
@@ -238,8 +243,10 @@ fun englishDigits(value: String): String {
         when {
             persian.indexOf(char) >= 0 ->
                 persian[persian.indexOf(char)].digitToInt().toString()
+
             arabic.indexOf(char) >= 0 ->
                 arabic[arabic.indexOf(char)].digitToInt().toString()
+
             else -> char.toString()
         }
     }.joinToString("")
@@ -500,6 +507,7 @@ private fun PersianCalendarDialog(
                                             .fillMaxSize(0.85f)
                                             .clickable(enabled = !isPast) {
                                                 val date = String.format(
+                                                    Locale.US,
                                                     "%04d/%02d/%02d",
                                                     displayedYear,
                                                     displayedMonth,
