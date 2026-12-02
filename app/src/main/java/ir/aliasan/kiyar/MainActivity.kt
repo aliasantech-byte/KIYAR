@@ -657,10 +657,12 @@ fun MainHomeScreen(
                         )
                     }
 
-                    KiyarTab.SESSIONS -> PlaceholderHomeTab(
-                        "سانس‌های من",
-                        "سانس‌های فعال و آینده تو اینجا نمایش داده می‌شوند."
-                    )
+                    KiyarTab.SESSIONS -> SessionsScreen(
+    token = token,
+    isOnline = isOnline
+)
+
+
 
                     KiyarTab.CREATE -> CreateSessionScreen(
                         token = token,
@@ -695,6 +697,328 @@ fun MainHomeScreen(
         }
     }
 }
+
+
+@Composable
+private fun SessionsScreen(
+    token: String?,
+    isOnline: Boolean
+) {
+    var sessions by remember {
+        mutableStateOf<List<SessionItem>>(emptyList())
+    }
+
+    var isLoading by remember {
+        mutableStateOf(false)
+    }
+
+    var message by remember {
+        mutableStateOf("")
+    }
+
+    var loadError by remember {
+        mutableStateOf(false)
+    }
+
+    var refreshKey by remember {
+        mutableIntStateOf(0)
+    }
+
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(token, isOnline, refreshKey) {
+        if (token.isNullOrBlank()) {
+            message = "اطلاعات ورود در دسترس نیست."
+            loadError = true
+            return@LaunchedEffect
+        }
+
+        if (!isOnline) {
+            message = "برای دریافت سانس‌ها، اینترنت را وصل کنید."
+            loadError = true
+            return@LaunchedEffect
+        }
+
+        isLoading = true
+        message = ""
+        loadError = false
+
+        try {
+            val result = ApiClient.getSessions(token)
+
+            if (result.success) {
+                sessions = result.sessions
+                message = if (sessions.isEmpty()) {
+                    "در حال حاضر سانس فعالی برای نمایش وجود ندارد."
+                } else {
+                    ""
+                }
+            } else {
+                message = result.message
+                loadError = true
+            }
+        } catch (e: Exception) {
+            message = "دریافت فهرست سانس‌ها با مشکل مواجه شد."
+            loadError = true
+        } finally {
+            isLoading = false
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "سانس‌های فوتسال",
+                color = Green,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            OutlinedButton(
+                onClick = {
+                    refreshKey++
+                },
+                enabled = !isLoading && isOnline
+            ) {
+                Text(
+                    text = "تازه‌سازی",
+                    color = Green
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = "سانس‌های آینده را مشاهده کن و برای بازی هم‌تیمی پیدا کن.",
+            color = Gray,
+            fontSize = 13.sp
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        if (isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 45.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(color = Green)
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
+                        "در حال دریافت سانس‌ها...",
+                        color = Gray
+                    )
+                }
+            }
+        }
+
+        if (!isLoading && message.isNotBlank()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = CardBackground
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = message,
+                        color = if (loadError) Red else Gray,
+                        textAlign = TextAlign.Center,
+                        fontSize = 14.sp
+                    )
+
+                    if (loadError) {
+                        Spacer(Modifier.height(12.dp))
+
+                        Button(
+                            onClick = {
+                                refreshKey++
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Green,
+                                contentColor = Navy
+                            )
+                        ) {
+                            Text("تلاش دوباره")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!isLoading && sessions.isNotEmpty()) {
+            Text(
+                text = "تعداد سانس‌ها: ${persianDigits(sessions.size.toString())}",
+                color = Gray,
+                fontSize = 12.sp
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            sessions.forEach { session ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = CardBackground
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = session.venueName,
+                                color = Green,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (session.status == "full") {
+                                    Red.copy(alpha = 0.15f)
+                                } else {
+                                    Green.copy(alpha = 0.15f)
+                                }
+                            ) {
+                                Text(
+                                    text = if (session.status == "full") {
+                                        "تکمیل ظرفیت"
+                                    } else {
+                                        "ظرفیت باز"
+                                    },
+                                    color = if (session.status == "full") {
+                                        Red
+                                    } else {
+                                        Green
+                                    },
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(
+                                        horizontal = 10.dp,
+                                        vertical = 6.dp
+                                    )
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Text(
+                            text = "شهر: ${session.city}",
+                            color = White,
+                            fontSize = 14.sp
+                        )
+
+                        Spacer(Modifier.height(7.dp))
+
+                        Text(
+                            text = "تاریخ: ${session.sessionDate}",
+                            color = Gray,
+                            fontSize = 13.sp
+                        )
+
+                        Spacer(Modifier.height(7.dp))
+
+                        Text(
+                            text = "ساعت شروع: ${session.startTime}",
+                            color = Gray,
+                            fontSize = 13.sp
+                        )
+
+                        Spacer(Modifier.height(7.dp))
+
+                        Text(
+                            text = "ظرفیت: ${
+                                persianDigits(session.playersCount.toString())
+                            } از ${
+                                persianDigits(session.capacity.toString())
+                            } نفر",
+                            color = White,
+                            fontSize = 13.sp
+                        )
+
+                        if (session.description.isNotBlank()) {
+                            Spacer(Modifier.height(12.dp))
+
+                            HorizontalDivider(
+                                color = Gray.copy(alpha = 0.25f)
+                            )
+
+                            Spacer(Modifier.height(10.dp))
+
+                            Text(
+                                text = session.description,
+                                color = Gray,
+                                fontSize = 13.sp
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            if (session.isCreator) {
+                                Text(
+                                    text = "ایجادکننده سانس",
+                                    color = Green,
+                                    fontSize = 11.sp
+                                )
+                            } else if (session.isJoined) {
+                                Text(
+                                    text = "عضو این سانس هستی",
+                                    color = Green,
+                                    fontSize = 11.sp
+                                )
+                            }
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Text(
+                                text = "شناسه: ${
+                                    persianDigits(session.id.toString())
+                                }",
+                                color = Gray,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun CreateSessionScreen(
