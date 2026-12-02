@@ -26,6 +26,26 @@ data class CreateSessionResult(
     val credits: Int = 0
 )
 
+data class SessionItem(
+    val id: Long,
+    val city: String,
+    val venueName: String,
+    val sessionDate: String,
+    val startTime: String,
+    val capacity: Int,
+    val description: String,
+    val playersCount: Int,
+    val status: String,
+    val isCreator: Boolean,
+    val isJoined: Boolean
+)
+
+data class SessionsResult(
+    val success: Boolean,
+    val message: String,
+    val sessions: List<SessionItem> = emptyList()
+)
+
 object ApiClient {
 
     private const val BASE_URL =
@@ -303,6 +323,72 @@ object ApiClient {
                 success = false,
                 message = "خطای فنی: ${e.javaClass.simpleName} - ${
                     e.message ?: "بدون جزئیات"
+                }"
+            )
+        }
+    }
+
+    suspend fun getSessions(
+        token: String
+    ): SessionsResult {
+        return try {
+            val response = get("list-sessions.php", token)
+
+            val success = response.optBoolean(
+                "success",
+                false
+            )
+
+            val message = response.optString(
+                "message",
+                "پاسخ نامعتبر از سرور"
+            )
+
+            if (!success) {
+                return SessionsResult(
+                    success = false,
+                    message = message
+                )
+            }
+
+            val data = response.optJSONObject("data")
+            val array = data?.optJSONArray("sessions")
+
+            val sessions = mutableListOf<SessionItem>()
+
+            if (array != null) {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+
+                    sessions.add(
+                        SessionItem(
+                            id = item.optLong("id"),
+                            city = item.optString("city"),
+                            venueName = item.optString("venue_name"),
+                            sessionDate = item.optString("session_date"),
+                            startTime = item.optString("start_time"),
+                            capacity = item.optInt("capacity"),
+                            description = item.optString("description"),
+                            playersCount = item.optInt("players_count"),
+                            status = item.optString("status"),
+                            isCreator = item.optInt("is_creator") == 1,
+                            isJoined = item.optInt("is_joined") == 1
+                        )
+                    )
+                }
+            }
+
+            SessionsResult(
+                success = true,
+                message = message,
+                sessions = sessions
+            )
+
+        } catch (e: Exception) {
+            SessionsResult(
+                success = false,
+                message = "خطای فنی: ${e.javaClass.simpleName} - ${
+                    e.message ?: "ارتباط با سرور برقرار نشد."
                 }"
             )
         }
