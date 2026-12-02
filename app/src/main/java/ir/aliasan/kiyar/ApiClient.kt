@@ -1,7 +1,376 @@
-} catch (e: Exception) {
+package ir.aliasan.kiyar
 
-    CreateSessionResult(
-        success = false,
-        message = "ارتباط با سرور برقرار نشد."
-    )
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class ApiResult(
+    val success: Boolean,
+    val message: String
+)
+
+data class CreditsResult(
+    val success: Boolean,
+    val message: String,
+    val credits: Int = 0
+)
+
+data class CreateSessionResult(
+    val success: Boolean,
+    val message: String,
+    val sessionId: Long? = null,
+    val credits: Int = 0
+)
+
+object ApiClient {
+
+    private const val BASE_URL =
+        "https://aliasan.ir/api/auth/"
+
+    private suspend fun post(
+        endpoint: String,
+        body: JSONObject,
+        token: String? = null
+    ): JSONObject = withContext(Dispatchers.IO) {
+
+        var connection: HttpURLConnection? = null
+
+        try {
+            connection = URL(BASE_URL + endpoint)
+                .openConnection() as HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json; charset=UTF-8"
+            )
+
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+
+            if (!token.isNullOrBlank()) {
+                connection.setRequestProperty(
+                    "Authorization",
+                    "Bearer $token"
+                )
+            }
+
+            connection.outputStream.bufferedWriter(
+                Charsets.UTF_8
+            ).use { writer ->
+                writer.write(body.toString())
+            }
+
+            val statusCode = connection.responseCode
+
+            val stream = if (statusCode in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+
+            val responseText = stream
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+                .orEmpty()
+
+            JSONObject(responseText)
+
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private suspend fun get(
+        endpoint: String,
+        token: String
+    ): JSONObject = withContext(Dispatchers.IO) {
+
+        var connection: HttpURLConnection? = null
+
+        try {
+            connection = URL(BASE_URL + endpoint)
+                .openConnection() as HttpURLConnection
+
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $token"
+            )
+
+            val statusCode = connection.responseCode
+
+            val stream = if (statusCode in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+
+            val responseText = stream
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+                .orEmpty()
+
+            JSONObject(responseText)
+
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    suspend fun getCurrentUser(
+        token: String
+    ): UserInfo? {
+        return try {
+            val response = get("me.php", token)
+
+            if (!response.optBoolean("success", false)) {
+                return null
+            }
+
+            val data = response.optJSONObject("data")
+                ?: return null
+
+            val user = data.optJSONObject("user")
+                ?: return null
+
+            val id = user.optLong("id", 0L)
+            val email = user.optString("email")
+
+            if (id <= 0 || email.isBlank()) {
+                return null
+            }
+
+            UserInfo(
+                id = id,
+                email = email,
+                playerName = user.optString("player_name")
+                    .takeIf {
+                        it.isNotBlank() && it != "null"
+                    },
+                profileCompleted = user.optBoolean(
+                    "profile_completed",
+                    false
+                ),
+                emailVerified = user.optBoolean(
+                    "email_verified",
+                    false
+                )
+            )
+
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun getCredits(
+        token: String
+    ): CreditsResult {
+        return try {
+            val response = get("credits.php", token)
+
+            val success = response.optBoolean(
+                "success",
+                false
+            )
+
+            val data = response.optJSONObject("data")
+
+            CreditsResult(
+                success = success,
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                ),
+                credits = if (success) {
+                    data?.optInt("credits", 0) ?: 0
+                } else {
+                    0
+                }
+            )
+
+        } catch (e: Exception) {
+            CreditsResult(
+                success = false,
+                message = "ارتباط با سرور برقرار نشد."
+            )
+        }
+    }
+
+    // ایجاد سانس جدید
+    suspend fun createSession(
+        token: String,
+        city: String,
+        venueName: String,
+        sessionDate: String,
+        startTime: String,
+        capacity: Int,
+        description: String = ""
+    ): CreateSessionResult {
+
+        return try {
+
+            val body = JSONObject().apply {
+                put("city", city.trim())
+                put("venue_name", venueName.trim())
+                put("session_date", sessionDate)
+                put("start_time", startTime)
+                put("capacity", capacity)
+                put("description", description.trim())
+            }
+
+            val response = post(
+                endpoint = "create-session.php",
+                body = body,
+                token = token
+            )
+
+            val success = response.optBoolean(
+                "success",
+                false
+            )
+
+            val data = response.optJSONObject("data")
+
+            CreateSessionResult(
+                success = success,
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                ),
+                sessionId = data?.optLong(
+                    "session_id",
+                    0L
+                )?.takeIf { it > 0 },
+                credits = data?.optInt("credits", 0) ?: 0
+            )
+
+        } catch (e: Exception) {
+
+            CreateSessionResult(
+                success = false,
+                message = "خطای فنی: ${e.javaClass.simpleName} - ${e.message ?: "بدون جزئیات"}"
+            )
+        }
+    }
+
+    suspend fun sendCode(
+        email: String,
+        referralCode: String? = null
+    ): ApiResult {
+        return try {
+            val body = JSONObject().apply {
+                put("email", email.trim())
+
+                if (!referralCode.isNullOrBlank()) {
+                    put(
+                        "referral_code",
+                        referralCode.trim().uppercase()
+                    )
+                }
+            }
+
+            val response = post("send-code.php", body)
+
+            ApiResult(
+                success = response.optBoolean("success", false),
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                )
+            )
+
+        } catch (e: Exception) {
+            ApiResult(
+                false,
+                "ارتباط با سرور برقرار نشد."
+            )
+        }
+    }
+
+    suspend fun verifyCode(
+        email: String,
+        code: String
+    ): VerifyCodeResult {
+        return try {
+            val body = JSONObject().apply {
+                put("email", email)
+                put("code", code)
+            }
+
+            val response = post("verify-code.php", body)
+            val data = response.optJSONObject("data")
+
+            VerifyCodeResult(
+                success = response.optBoolean("success", false),
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                ),
+                token = data?.optString("token")
+                    ?.takeIf { it.isNotBlank() },
+                userId = data?.optLong("user_id")
+                    ?.takeIf { it > 0 },
+                email = data?.optString("email"),
+                playerName = data?.optString("player_name"),
+                profileCompleted = data?.optBoolean(
+                    "profile_completed",
+                    false
+                ) ?: false
+            )
+
+        } catch (e: Exception) {
+            VerifyCodeResult(
+                success = false,
+                message = "ارتباط با سرور برقرار نشد."
+            )
+        }
+    }
+
+    suspend fun completeProfile(
+        playerName: String,
+        token: String
+    ): ApiResult {
+        return try {
+            val body = JSONObject().apply {
+                put("player_name", playerName)
+            }
+
+            val response = post(
+                endpoint = "complete-profile.php",
+                body = body,
+                token = token
+            )
+
+            ApiResult(
+                success = response.optBoolean("success", false),
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                )
+            )
+
+        } catch (e: Exception) {
+            ApiResult(
+                false,
+                "ارتباط با سرور برقرار نشد."
+            )
+        }
+    }
 }
