@@ -3,8 +3,10 @@ package ir.aliasan.kiyar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.IOException
 
 data class ApiResult(
     val success: Boolean,
@@ -82,7 +84,25 @@ object ApiClient {
                 ?.use { it.readText() }
                 .orEmpty()
 
-            JSONObject(responseText)
+            if (responseText.isBlank()) {
+                throw IOException(
+                    "پاسخ سرور خالی است. HTTP: $statusCode"
+                )
+            }
+
+            try {
+                JSONObject(responseText)
+            } catch (e: JSONException) {
+                val preview = responseText
+                    .take(500)
+                    .replace("\n", " ")
+                    .replace("\r", " ")
+
+                throw IOException(
+                    "JSON نامعتبر | HTTP: $statusCode | پاسخ: $preview",
+                    e
+                )
+            }
 
         } finally {
             connection?.disconnect()
@@ -127,7 +147,22 @@ object ApiClient {
                 ?.use { it.readText() }
                 .orEmpty()
 
-            JSONObject(responseText)
+            if (responseText.isBlank()) {
+                throw IOException(
+                    "پاسخ سرور خالی است. HTTP: $statusCode"
+                )
+            }
+
+            try {
+                JSONObject(responseText)
+            } catch (e: JSONException) {
+                throw IOException(
+                    "JSON نامعتبر | HTTP: $statusCode | پاسخ: ${
+                        responseText.take(500)
+                    }",
+                    e
+                )
+            }
 
         } finally {
             connection?.disconnect()
@@ -208,12 +243,13 @@ object ApiClient {
         } catch (e: Exception) {
             CreditsResult(
                 success = false,
-                message = "ارتباط با سرور برقرار نشد."
+                message = "خطای فنی: ${e.javaClass.simpleName} - ${
+                    e.message ?: "بدون جزئیات"
+                }"
             )
         }
     }
 
-    // ایجاد سانس جدید
     suspend fun createSession(
         token: String,
         city: String,
@@ -265,7 +301,9 @@ object ApiClient {
 
             CreateSessionResult(
                 success = false,
-                message = "خطای فنی: ${e.javaClass.simpleName} - ${e.message ?: "بدون جزئیات"}"
+                message = "خطای فنی: ${e.javaClass.simpleName} - ${
+                    e.message ?: "بدون جزئیات"
+                }"
             )
         }
     }
