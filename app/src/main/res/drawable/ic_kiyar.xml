@@ -30,7 +30,7 @@
         android:fillColor="#FFFFFF"
         android:strokeColor="#08285F"
         android:strokeWidth="2"
-        android:pathData="M54,15 A25,25 0,1 1,53.9 15z" />
+        android:pathData="M54,15 A25,25 0,1 1,54,65 A25,25 0,1 1,54,15z" />
     <path
         android:fillColor="#09285F"
         android:pathData="M54,19 L62,25 L59,34 L49,34 L45,25z" />
