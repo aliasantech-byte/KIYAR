@@ -658,11 +658,9 @@ fun MainHomeScreen(
                     }
 
                     KiyarTab.SESSIONS -> SessionsScreen(
-    token = token,
-    isOnline = isOnline
-)
-
-
+                        token = token,
+                        isOnline = isOnline
+                    )
 
                     KiyarTab.CREATE -> CreateSessionScreen(
                         token = token,
@@ -724,7 +722,6 @@ private fun SessionsScreen(
         mutableIntStateOf(0)
     }
 
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(token, isOnline, refreshKey) {
         if (token.isNullOrBlank()) {
@@ -942,15 +939,15 @@ private fun SessionsScreen(
 
                         Text(
                             text = "تاریخ: ${
-                            gregorianDateToPersian(session.sessionDate)
-                            ?.let { persianDigits(it) }
-                            ?: session.sessionDate
-                                    }",
-                           color = Gray,
-                           fontSize = 13.sp
-                                )
+                                gregorianDateToPersian(session.sessionDate)
+                                    ?.let { persianDigits(it) }
+                                    ?: session.sessionDate
+                            }",
+                            color = Gray,
+                            fontSize = 13.sp
+                        )
 
-                           Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(7.dp))
 
                         Text(
                             text = "ساعت شروع: ${session.startTime}",
