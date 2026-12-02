@@ -6,6 +6,8 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@drawable/ic_kiyar"
+        android:roundIcon="@drawable/ic_kiyar"
         android:label="کی‌یار"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
