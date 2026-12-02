@@ -940,8 +940,11 @@ private fun SessionsScreen(
 
                         Spacer(Modifier.height(7.dp))
 
-                        Text(
-                            text = "تاریخ: ${session.sessionDate}",
+                      text = "تاریخ: ${
+    gregorianDateToPersian(session.sessionDate)
+        ?.let { persianDigits(it) }
+        ?: session.sessionDate
+}"  ,
                             color = Gray,
                             fontSize = 13.sp
                         )
