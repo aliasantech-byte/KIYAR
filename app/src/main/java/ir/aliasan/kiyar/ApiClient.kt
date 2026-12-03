@@ -56,6 +56,15 @@ data class JoinSessionResult(
     val alreadyJoined: Boolean = false
 )
 
+data class LeaveSessionResult(
+    val success: Boolean,
+    val message: String,
+    val sessionId: Long? = null,
+    val playersCount: Int = 0,
+    val capacity: Int = 0,
+    val status: String = ""
+)
+
 data class SessionMember(
     val userId: Long,
     val playerName: String,
@@ -475,6 +484,50 @@ object ApiClient {
             SessionMembersResult(
                 success = false,
                 message = "خطای فنی در دریافت اعضای سانس: ${e.message ?: "ارتباط با سرور برقرار نشد."}"
+            )
+        }
+    }
+
+    suspend fun leaveSession(
+        token: String,
+        sessionId: Long
+    ): LeaveSessionResult {
+        return try {
+            if (sessionId <= 0L) {
+                return LeaveSessionResult(
+                    success = false,
+                    message = "شناسه سانس معتبر نیست."
+                )
+            }
+
+            val body = JSONObject().apply {
+                put("session_id", sessionId)
+            }
+
+            val response = post(
+                endpoint = "leave-session.php",
+                body = body,
+                token = token
+            )
+
+            val data = response.optJSONObject("data")
+
+            LeaveSessionResult(
+                success = response.optBoolean("success", false),
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                ),
+                sessionId = data?.optLong("session_id", 0L)
+                    ?.takeIf { it > 0L },
+                playersCount = data?.optInt("players_count", 0) ?: 0,
+                capacity = data?.optInt("capacity", 0) ?: 0,
+                status = data?.optString("status", "").orEmpty()
+            )
+        } catch (e: Exception) {
+            LeaveSessionResult(
+                success = false,
+                message = "خطای فنی: ${e.javaClass.simpleName} - ${e.message ?: "ارتباط با سرور برقرار نشد."}"
             )
         }
     }
