@@ -46,6 +46,16 @@ data class SessionsResult(
     val sessions: List<SessionItem> = emptyList()
 )
 
+data class JoinSessionResult(
+    val success: Boolean,
+    val message: String,
+    val sessionId: Long? = null,
+    val playersCount: Int = 0,
+    val capacity: Int = 0,
+    val status: String = "",
+    val alreadyJoined: Boolean = false
+)
+
 object ApiClient {
 
     private const val BASE_URL =
@@ -390,6 +400,55 @@ object ApiClient {
                 message = "خطای فنی: ${e.javaClass.simpleName} - ${
                     e.message ?: "ارتباط با سرور برقرار نشد."
                 }"
+            )
+        }
+    }
+
+    suspend fun joinSession(
+        token: String,
+        sessionId: Long
+    ): JoinSessionResult {
+        return try {
+            if (sessionId <= 0L) {
+                return JoinSessionResult(
+                    success = false,
+                    message = "شناسه سانس معتبر نیست."
+                )
+            }
+
+            val body = JSONObject().apply {
+                put("session_id", sessionId)
+            }
+
+            val response = post(
+                endpoint = "join-session.php",
+                body = body,
+                token = token
+            )
+
+            val data = response.optJSONObject("data")
+
+            JoinSessionResult(
+                success = response.optBoolean("success", false),
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                ),
+                sessionId = data?.optLong("session_id", 0L)
+                    ?.takeIf { it > 0L },
+                playersCount = data?.optInt("players_count", 0) ?: 0,
+                capacity = data?.optInt("capacity", 0) ?: 0,
+                status = data?.optString("status", "").orEmpty(),
+                alreadyJoined = data?.optBoolean(
+                    "already_joined",
+                    false
+                ) ?: false
+            )
+
+        } catch (e: Exception) {
+            JoinSessionResult(
+                success = false,
+                message = "خطای فنی: ${e.javaClass.simpleName} - ${e.message ?: "ارتباط با سرور برقرار نشد."}"
             )
         }
     }
