@@ -722,6 +722,15 @@ private fun SessionsScreen(
         mutableIntStateOf(0)
     }
 
+    var joiningSessionId by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    var joinMessage by remember {
+        mutableStateOf("")
+    }
+
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(token, isOnline, refreshKey) {
         if (token.isNullOrBlank()) {
@@ -985,6 +994,106 @@ private fun SessionsScreen(
 
                         Spacer(Modifier.height(12.dp))
 
+                        if (joinMessage.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = joinMessage,
+                                color = if (joinMessage.startsWith("خطا") ||
+                                    joinMessage.contains("نشد") ||
+                                    joinMessage.contains("نیست")
+                                ) Red else Green,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        if (!session.isCreator && session.isJoined) {
+                            Text(
+                                text = "عضو این سانس هستی",
+                                color = Green,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else if (!session.isCreator &&
+                            session.status == "open"
+                        ) {
+                            Button(
+                                onClick = {
+                                    val activeToken = token
+                                    if (activeToken.isNullOrBlank()) {
+                                        joinMessage = "اطلاعات ورود در دسترس نیست."
+                                    } else if (!isOnline) {
+                                        joinMessage = "برای عضویت، اینترنت را وصل کن."
+                                    } else if (joiningSessionId == null) {
+                                        scope.launch {
+                                            joiningSessionId = session.id
+                                            joinMessage = ""
+
+                                            try {
+                                                val result = ApiClient.joinSession(
+                                                    token = activeToken,
+                                                    sessionId = session.id
+                                                )
+
+                                                joinMessage = result.message
+
+                                                if (result.success) {
+                                                    sessions = sessions.map { item ->
+                                                        if (item.id == session.id) {
+                                                            item.copy(
+                                                                playersCount = result.playersCount,
+                                                                status = result.status.ifBlank {
+                                                                    if (result.playersCount >= item.capacity) {
+                                                                        "full"
+                                                                    } else {
+                                                                        "open"
+                                                                    }
+                                                                },
+                                                                isJoined = true
+                                                            )
+                                                        } else {
+                                                            item
+                                                        }
+                                                    }
+                                                } else {
+                                                    refreshKey++
+                                                }
+                                            } catch (e: Exception) {
+                                                joinMessage =
+                                                    "خطا در عضویت؛ دوباره تلاش کن."
+                                            } finally {
+                                                joiningSessionId = null
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = isOnline &&
+                                    !token.isNullOrBlank() &&
+                                    joiningSessionId == null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Green,
+                                    contentColor = Navy,
+                                    disabledContainerColor = Gray
+                                ),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                if (joiningSessionId == session.id) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        color = Navy,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Text(
+                                        "عضویت در سانس (رایگان)",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
@@ -992,12 +1101,6 @@ private fun SessionsScreen(
                             if (session.isCreator) {
                                 Text(
                                     text = "ایجادکننده سانس",
-                                    color = Green,
-                                    fontSize = 11.sp
-                                )
-                            } else if (session.isJoined) {
-                                Text(
-                                    text = "عضو این سانس هستی",
                                     color = Green,
                                     fontSize = 11.sp
                                 )
