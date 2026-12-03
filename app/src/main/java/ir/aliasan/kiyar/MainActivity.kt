@@ -730,6 +730,10 @@ private fun SessionsScreen(
         mutableStateOf("")
     }
 
+    var leavingSessionId by remember {
+        mutableStateOf<Long?>(null)
+    }
+
     var expandedMembersSessionId by remember {
         mutableStateOf<Long?>(null)
     }
@@ -1216,12 +1220,87 @@ private fun SessionsScreen(
                         }
 
                         if (!session.isCreator && session.isJoined) {
-                            Text(
-                                text = "عضو این سانس هستی",
-                                color = Green,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "عضو این سانس هستی",
+                                    color = Green,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                Spacer(Modifier.height(8.dp))
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val activeToken = token
+                                        if (activeToken.isNullOrBlank()) {
+                                            joinMessage = "اطلاعات ورود در دسترس نیست."
+                                        } else if (!isOnline) {
+                                            joinMessage = "برای خروج، اینترنت را وصل کن."
+                                        } else if (leavingSessionId == null) {
+                                            scope.launch {
+                                                leavingSessionId = session.id
+                                                joinMessage = ""
+                                                try {
+                                                    val result = ApiClient.leaveSession(
+                                                        token = activeToken,
+                                                        sessionId = session.id
+                                                    )
+                                                    joinMessage = result.message
+
+                                                    if (result.success) {
+                                                        sessions = sessions.map { item ->
+                                                            if (item.id == session.id) {
+                                                                item.copy(
+                                                                    playersCount = result.playersCount,
+                                                                    status = result.status.ifBlank {
+                                                                        if (result.playersCount >= item.capacity) "full" else "open"
+                                                                    },
+                                                                    isJoined = false
+                                                                )
+                                                            } else {
+                                                                item
+                                                            }
+                                                        }
+                                                        membersBySession = membersBySession - session.id
+                                                        expandedMembersSessionId = null
+                                                        refreshKey++
+                                                    }
+                                                } catch (e: Exception) {
+                                                    joinMessage = "خطا هنگام خروج از سانس؛ دوباره تلاش کن."
+                                                } finally {
+                                                    leavingSessionId = null
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = isOnline &&
+                                        !token.isNullOrBlank() &&
+                                        leavingSessionId == null,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = Red
+                                    ),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    if (leavingSessionId == session.id) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            color = Red,
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Text(
+                                            "خروج از سانس",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                         } else if (!session.isCreator &&
                             session.status == "open"
                         ) {
