@@ -730,6 +730,22 @@ private fun SessionsScreen(
         mutableStateOf("")
     }
 
+    var expandedMembersSessionId by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    var membersBySession by remember {
+        mutableStateOf<Map<Long, List<SessionMember>>>(emptyMap())
+    }
+
+    var membersLoadingSessionId by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    var membersError by remember {
+        mutableStateOf("")
+    }
+
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(token, isOnline, refreshKey) {
@@ -993,6 +1009,199 @@ private fun SessionsScreen(
                         }
 
                         Spacer(Modifier.height(12.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                if (expandedMembersSessionId == session.id) {
+                                    expandedMembersSessionId = null
+                                    membersError = ""
+                                } else {
+                                    expandedMembersSessionId = session.id
+                                    membersError = ""
+
+                                    if (membersBySession[session.id] == null &&
+                                        membersLoadingSessionId == null
+                                    ) {
+                                        val activeToken = token
+                                        if (activeToken.isNullOrBlank()) {
+                                            membersError = "اطلاعات ورود در دسترس نیست."
+                                        } else if (!isOnline) {
+                                            membersError = "برای مشاهده اعضا، اینترنت را وصل کن."
+                                        } else {
+                                            scope.launch {
+                                                membersLoadingSessionId = session.id
+                                                membersError = ""
+                                                try {
+                                                    val result = ApiClient.getSessionMembers(
+                                                        token = activeToken,
+                                                        sessionId = session.id
+                                                    )
+                                                    if (result.success) {
+                                                        membersBySession =
+                                                            membersBySession + (session.id to result.members)
+                                                    } else {
+                                                        membersError = result.message
+                                                    }
+                                                } catch (e: Exception) {
+                                                    membersError = "دریافت اعضای سانس ناموفق بود."
+                                                } finally {
+                                                    membersLoadingSessionId = null
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = Green
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                if (expandedMembersSessionId == session.id) {
+                                    "بستن فهرست اعضا"
+                                } else {
+                                    "مشاهده اعضای سانس"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        if (expandedMembersSessionId == session.id) {
+                            Spacer(Modifier.height(10.dp))
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = Navy.copy(alpha = 0.65f)
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp)
+                                ) {
+                                    Text(
+                                        "فهرست بازیکنان",
+                                        color = Green,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp
+                                    )
+
+                                    Spacer(Modifier.height(8.dp))
+
+                                    Text(
+                                        "جای خالی: ${persianDigits(
+                                            (session.capacity - session.playersCount)
+                                                .coerceAtLeast(0).toString()
+                                        )} نفر",
+                                        color = White,
+                                        fontSize = 13.sp
+                                    )
+
+                                    Spacer(Modifier.height(10.dp))
+
+                                    if (membersLoadingSessionId == session.id) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .align(Alignment.CenterHorizontally),
+                                            color = Green,
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else if (membersError.isNotBlank()) {
+                                        Text(
+                                            membersError,
+                                            color = Red,
+                                            fontSize = 12.sp
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                val activeToken = token
+                                                if (!activeToken.isNullOrBlank() && isOnline) {
+                                                    scope.launch {
+                                                        membersLoadingSessionId = session.id
+                                                        membersError = ""
+                                                        try {
+                                                            val result = ApiClient.getSessionMembers(
+                                                                activeToken,
+                                                                session.id
+                                                            )
+                                                            if (result.success) {
+                                                                membersBySession =
+                                                                    membersBySession + (session.id to result.members)
+                                                            } else {
+                                                                membersError = result.message
+                                                            }
+                                                        } finally {
+                                                            membersLoadingSessionId = null
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        ) {
+                                            Text("تلاش دوباره", color = Green)
+                                        }
+                                    } else {
+                                        val sessionMembers =
+                                            membersBySession[session.id].orEmpty()
+
+                                        if (sessionMembers.isEmpty()) {
+                                            Text(
+                                                "هنوز عضوی برای این سانس ثبت نشده است.",
+                                                color = Gray,
+                                                fontSize = 12.sp
+                                            )
+                                        } else {
+                                            sessionMembers.forEachIndexed { index, member ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        "${persianDigits((index + 1).toString())}.",
+                                                        color = Gray,
+                                                        fontSize = 12.sp
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(
+                                                        member.playerName,
+                                                        color = White,
+                                                        fontSize = 13.sp,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    if (member.isCreator) {
+                                                        Surface(
+                                                            color = Green.copy(alpha = 0.15f),
+                                                            shape = RoundedCornerShape(20.dp)
+                                                        ) {
+                                                            Text(
+                                                                "سازنده",
+                                                                color = Green,
+                                                                fontSize = 10.sp,
+                                                                modifier = Modifier.padding(
+                                                                    horizontal = 8.dp,
+                                                                    vertical = 4.dp
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                if (index < sessionMembers.lastIndex) {
+                                                    HorizontalDivider(
+                                                        color = Gray.copy(alpha = 0.15f)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         if (joinMessage.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
