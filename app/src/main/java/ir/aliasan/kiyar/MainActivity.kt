@@ -1,5 +1,7 @@
 package ir.aliasan.kiyar
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -139,6 +141,7 @@ fun KiyarApp() {
     var screen by remember { mutableStateOf("checking") }
     var userEmail by remember { mutableStateOf("") }
     var playerName by remember { mutableStateOf("") }
+    var playerCode by remember { mutableStateOf<String?>(null) }
 
     var diagnosticMessage by remember {
         mutableStateOf("در حال شروع بررسی...")
@@ -199,6 +202,7 @@ fun KiyarApp() {
             savedToken = null
             userEmail = ""
             playerName = ""
+            playerCode = null
             screen = "welcome"
             serverMessage = ""
             return@LaunchedEffect
@@ -206,6 +210,7 @@ fun KiyarApp() {
 
         userEmail = user.email
         playerName = user.playerName.orEmpty()
+        playerCode = user.playerCode
         serverMessage = ""
 
         screen = if (
@@ -268,6 +273,7 @@ fun KiyarApp() {
 
                 "home" -> MainHomeScreen(
                     playerName = playerName,
+                    playerCode = playerCode,
                     token = savedToken,
                     isOnline = isOnline
                 )
@@ -330,6 +336,7 @@ fun KiyarApp() {
 @Composable
 fun MainHomeScreen(
     playerName: String,
+    playerCode: String?,
     token: String?,
     isOnline: Boolean
 ) {
@@ -704,6 +711,57 @@ fun MainHomeScreen(
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold
                                 )
+                                if (!playerCode.isNullOrBlank()) {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(containerColor = CardBackground),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                "شناسه اختصاصی بازیکن",
+                                                color = White,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                playerCode,
+                                                color = Green,
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                "برای دعوت شدن به سانس‌ها، این شناسه را به سازنده سانس بده.",
+                                                color = Gray,
+                                                fontSize = 12.sp
+                                            )
+                                            Button(
+                                                onClick = {
+                                                    val clipboard = context.getSystemService(
+                                                        Context.CLIPBOARD_SERVICE
+                                                    ) as ClipboardManager
+                                                    clipboard.setPrimaryClip(
+                                                        ClipData.newPlainText("شناسه بازیکن", playerCode)
+                                                    )
+                                                    Toast.makeText(
+                                                        context,
+                                                        "شناسه بازیکن کپی شد",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = Green,
+                                                    contentColor = Navy
+                                                )
+                                            ) {
+                                                Text("کپی شناسه")
+                                            }
+                                        }
+                                    }
+                                }
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = CardDefaults.cardColors(containerColor = CardBackground),
