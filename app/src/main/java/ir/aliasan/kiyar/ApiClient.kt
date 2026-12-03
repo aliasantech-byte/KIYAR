@@ -261,6 +261,10 @@ object ApiClient {
                     .takeIf {
                         it.isNotBlank() && it != "null"
                     },
+                playerCode = user.optString("player_code")
+                    .takeIf {
+                        it.isNotBlank() && it != "null"
+                    },
                 profileCompleted = user.optBoolean(
                     "profile_completed",
                     false
