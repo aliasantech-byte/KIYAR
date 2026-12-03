@@ -78,6 +78,16 @@ data class SessionMembersResult(
     val members: List<SessionMember> = emptyList()
 )
 
+data class RemoveSessionPlayerResult(
+    val success: Boolean,
+    val message: String,
+    val sessionId: Long? = null,
+    val playerUserId: Long? = null,
+    val playersCount: Int = 0,
+    val capacity: Int = 0,
+    val status: String = ""
+)
+
 object ApiClient {
 
     private const val BASE_URL =
@@ -484,6 +494,48 @@ object ApiClient {
             SessionMembersResult(
                 success = false,
                 message = "خطای فنی در دریافت اعضای سانس: ${e.message ?: "ارتباط با سرور برقرار نشد."}"
+            )
+        }
+    }
+
+    suspend fun removeSessionPlayer(
+        token: String,
+        sessionId: Long,
+        playerUserId: Long
+    ): RemoveSessionPlayerResult {
+        return try {
+            if (sessionId <= 0L || playerUserId <= 0L) {
+                return RemoveSessionPlayerResult(
+                    success = false,
+                    message = "شناسه سانس یا بازیکن معتبر نیست."
+                )
+            }
+
+            val body = JSONObject().apply {
+                put("session_id", sessionId)
+                put("player_user_id", playerUserId)
+            }
+
+            val response = post(
+                endpoint = "remove-session-player.php",
+                body = body,
+                token = token
+            )
+            val data = response.optJSONObject("data")
+
+            RemoveSessionPlayerResult(
+                success = response.optBoolean("success", false),
+                message = response.optString("message", "پاسخ نامعتبر از سرور"),
+                sessionId = data?.optLong("session_id", 0L)?.takeIf { it > 0L },
+                playerUserId = data?.optLong("player_user_id", 0L)?.takeIf { it > 0L },
+                playersCount = data?.optInt("players_count", 0) ?: 0,
+                capacity = data?.optInt("capacity", 0) ?: 0,
+                status = data?.optString("status", "").orEmpty()
+            )
+        } catch (e: Exception) {
+            RemoveSessionPlayerResult(
+                success = false,
+                message = "خطای فنی: ${e.javaClass.simpleName} - ${e.message ?: "ارتباط با سرور برقرار نشد."}"
             )
         }
     }
