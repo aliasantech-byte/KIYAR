@@ -56,6 +56,19 @@ data class JoinSessionResult(
     val alreadyJoined: Boolean = false
 )
 
+data class SessionMember(
+    val userId: Long,
+    val playerName: String,
+    val joinedAt: String,
+    val isCreator: Boolean
+)
+
+data class SessionMembersResult(
+    val success: Boolean,
+    val message: String,
+    val members: List<SessionMember> = emptyList()
+)
+
 object ApiClient {
 
     private const val BASE_URL =
@@ -400,6 +413,68 @@ object ApiClient {
                 message = "خطای فنی: ${e.javaClass.simpleName} - ${
                     e.message ?: "ارتباط با سرور برقرار نشد."
                 }"
+            )
+        }
+    }
+
+    suspend fun getSessionMembers(
+        token: String,
+        sessionId: Long
+    ): SessionMembersResult {
+        return try {
+            if (sessionId <= 0L) {
+                return SessionMembersResult(
+                    success = false,
+                    message = "شناسه سانس معتبر نیست."
+                )
+            }
+
+            val response = get(
+                "get-session-members.php?session_id=$sessionId",
+                token
+            )
+
+            val success = response.optBoolean("success", false)
+            val data = response.optJSONObject("data")
+            val array = data?.optJSONArray("members")
+            val members = mutableListOf<SessionMember>()
+
+            if (success && array != null) {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val userId = item.optLong("user_id", 0L)
+                    if (userId <= 0L) continue
+
+                    members.add(
+                        SessionMember(
+                            userId = userId,
+                            playerName = item.optString(
+                                "player_name",
+                                "بازیکن کی‌یار"
+                            ).takeIf { it.isNotBlank() && it != "null" }
+                                ?: "بازیکن کی‌یار",
+                            joinedAt = item.optString("joined_at", ""),
+                            isCreator = item.optBoolean(
+                                "is_creator",
+                                item.optInt("is_creator", 0) == 1
+                            )
+                        )
+                    )
+                }
+            }
+
+            SessionMembersResult(
+                success = success,
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                ),
+                members = members
+            )
+        } catch (e: Exception) {
+            SessionMembersResult(
+                success = false,
+                message = "خطای فنی در دریافت اعضای سانس: ${e.message ?: "ارتباط با سرور برقرار نشد."}"
             )
         }
     }
