@@ -8,6 +8,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -340,6 +341,7 @@ fun MainHomeScreen(
     token: String?,
     isOnline: Boolean
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var credits by remember { mutableIntStateOf(0) }
     var isLoadingCredits by remember { mutableStateOf(false) }
     var creditsMessage by remember { mutableStateOf("") }
