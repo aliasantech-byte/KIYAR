@@ -342,6 +342,10 @@ fun MainHomeScreen(
         mutableStateOf(KiyarTab.HOME)
     }
 
+    var showCreatedSessions by remember {
+        mutableStateOf(false)
+    }
+
     val scope = rememberCoroutineScope()
     val pullRefreshState = rememberPullToRefreshState()
 
@@ -676,10 +680,59 @@ fun MainHomeScreen(
                         "کد دعوت اختصاصی تو در این بخش نمایش داده می‌شود."
                     )
 
-                    KiyarTab.PROFILE -> PlaceholderHomeTab(
-                        "پروفایل",
-                        "اطلاعات حساب کاربری تو در این بخش قرار می‌گیرد."
-                    )
+                    KiyarTab.PROFILE -> {
+                        if (showCreatedSessions) {
+                            ManageCreatedSessionsScreen(
+                                token = token,
+                                isOnline = isOnline,
+                                onBack = { showCreatedSessions = false }
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    "پروفایل",
+                                    color = Green,
+                                    fontSize = 25.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "سلام $playerName",
+                                    color = White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = CardBackground),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Column(Modifier.padding(16.dp)) {
+                                        Text("مدیریت سانس‌ها", color = White, fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            "سانس‌هایی را که ساخته‌ای مدیریت کن و اعضای آن‌ها را ببین یا حذف کن.",
+                                            color = Gray,
+                                            fontSize = 13.sp
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        Button(
+                                            onClick = { showCreatedSessions = true },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Green,
+                                                contentColor = Navy
+                                            )
+                                        ) {
+                                            Text("سانس‌های ساخته‌شده و مدیریت")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(30.dp))
@@ -2338,3 +2391,294 @@ fun authButtonColors() =
         contentColor = Navy,
         disabledContainerColor = Gray
     )
+ 
+
+@Composable
+private fun ManageCreatedSessionsScreen(
+    token: String?,
+    isOnline: Boolean,
+    onBack: () -> Unit
+) {
+    var sessions by remember { mutableStateOf<List<SessionItem>>(emptyList()) }
+    var membersBySession by remember {
+        mutableStateOf<Map<Long, List<SessionMember>>>(emptyMap())
+    }
+    var expandedSessionId by remember { mutableStateOf<Long?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
+    var loadingMembersId by remember { mutableStateOf<Long?>(null) }
+    var removingPlayerId by remember { mutableStateOf<Long?>(null) }
+    var message by remember { mutableStateOf("") }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var pendingRemoval by remember {
+        mutableStateOf<Pair<Long, SessionMember>?>(null)
+    }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(token, isOnline, refreshKey) {
+        if (token.isNullOrBlank()) {
+            message = "اطلاعات ورود در دسترس نیست."
+            return@LaunchedEffect
+        }
+        if (!isOnline) {
+            message = "برای مدیریت سانس‌ها، اینترنت را وصل کن."
+            return@LaunchedEffect
+        }
+        isLoading = true
+        message = ""
+        try {
+            val result = ApiClient.getSessions(token)
+            if (result.success) {
+                sessions = result.sessions.filter { it.isCreator }
+                message = if (sessions.isEmpty()) {
+                    "هنوز سانسی ایجاد نکرده‌ای."
+                } else ""
+            } else {
+                message = result.message
+            }
+        } catch (e: Exception) {
+            message = "دریافت سانس‌های ساخته‌شده ناموفق بود."
+        } finally {
+            isLoading = false
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) {
+                Text("بازگشت", color = Green)
+            }
+            Text(
+                "مدیریت سانس‌های من",
+                color = Green,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        OutlinedButton(
+            onClick = { refreshKey++ },
+            enabled = !isLoading && isOnline,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("به‌روزرسانی فهرست", color = Green)
+        }
+
+        if (isLoading) {
+            CircularProgressIndicator(
+                color = Green,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+        }
+
+        if (message.isNotBlank()) {
+            Text(
+                message,
+                color = if (message.contains("ناموفق") || message.contains("نیست")) Red else Gray,
+                fontSize = 13.sp
+            )
+        }
+
+        sessions.forEach { session ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = CardBackground),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(session.venueName, color = White, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${session.city}  •  ${gregorianDateToPersian(session.sessionDate) ?: session.sessionDate}  •  ${session.startTime}",
+                        color = Gray,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "اعضا: ${persianDigits(session.playersCount.toString())} / ${persianDigits(session.capacity.toString())}",
+                        color = Green,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (expandedSessionId == session.id) {
+                                expandedSessionId = null
+                            } else {
+                                expandedSessionId = session.id
+                                if (membersBySession[session.id] == null) {
+                                    val activeToken = token
+                                    if (activeToken.isNullOrBlank() || !isOnline) {
+                                        message = "برای دریافت اعضا، اتصال اینترنت و ورود معتبر لازم است."
+                                    } else {
+                                        scope.launch {
+                                            loadingMembersId = session.id
+                                            message = ""
+                                            try {
+                                                val result = ApiClient.getSessionMembers(
+                                                    activeToken,
+                                                    session.id
+                                                )
+                                                if (result.success) {
+                                                    membersBySession =
+                                                        membersBySession + (session.id to result.members)
+                                                } else {
+                                                    message = result.message
+                                                }
+                                            } catch (e: Exception) {
+                                                message = "دریافت اعضا ناموفق بود."
+                                            } finally {
+                                                loadingMembersId = null
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (expandedSessionId == session.id) "بستن اعضا" else "مشاهده و مدیریت اعضا",
+                            color = Green
+                        )
+                    }
+
+                    if (expandedSessionId == session.id) {
+                        Spacer(Modifier.height(8.dp))
+                        when {
+                            loadingMembersId == session.id -> {
+                                CircularProgressIndicator(
+                                    color = Green,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                                )
+                            }
+                            membersBySession[session.id] == null -> {
+                                Text(
+                                    message.ifBlank { "فهرست اعضا هنوز دریافت نشده است." },
+                                    color = Gray,
+                                    fontSize = 12.sp
+                                )
+                                TextButton(
+                                    onClick = {
+                                        val activeToken = token
+                                        if (!activeToken.isNullOrBlank() && isOnline) {
+                                            scope.launch {
+                                                loadingMembersId = session.id
+                                                try {
+                                                    val result = ApiClient.getSessionMembers(activeToken, session.id)
+                                                    if (result.success) {
+                                                        membersBySession =
+                                                            membersBySession + (session.id to result.members)
+                                                        message = ""
+                                                    } else message = result.message
+                                                } finally {
+                                                    loadingMembersId = null
+                                                }
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text("تلاش دوباره", color = Green)
+                                }
+                            }
+                            membersBySession[session.id].orEmpty().isEmpty() -> {
+                                Text("هنوز بازیکنی عضو این سانس نیست.", color = Gray, fontSize = 12.sp)
+                            }
+                            else -> {
+                                membersBySession[session.id].orEmpty().forEach { member ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(member.playerName, color = White, fontSize = 13.sp)
+                                            if (member.isCreator) {
+                                                Text("سازنده سانس", color = Green, fontSize = 10.sp)
+                                            }
+                                        }
+                                        if (!member.isCreator) {
+                                            TextButton(
+                                                onClick = {
+                                                    pendingRemoval = session.id to member
+                                                },
+                                                enabled = removingPlayerId == null
+                                            ) {
+                                                Text("حذف", color = Red)
+                                            }
+                                        }
+                                    }
+                                    HorizontalDivider(color = Gray.copy(alpha = 0.15f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val removal = pendingRemoval
+    if (removal != null) {
+        AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text("حذف بازیکن") },
+            text = { Text("آیا مطمئنی ${removal.second.playerName} از این سانس حذف شود؟") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRemoval = null
+                        val activeToken = token
+                        if (!activeToken.isNullOrBlank() && isOnline) {
+                            scope.launch {
+                                removingPlayerId = removal.second.userId
+                                try {
+                                    val result = ApiClient.removeSessionPlayer(
+                                        activeToken,
+                                        removal.first,
+                                        removal.second.userId
+                                    )
+                                    if (result.success) {
+                                        val updatedMembers = membersBySession[removal.first]
+                                            .orEmpty()
+                                            .filterNot { it.userId == removal.second.userId }
+                                        membersBySession =
+                                            membersBySession + (removal.first to updatedMembers)
+                                        sessions = sessions.map { item ->
+                                            if (item.id == removal.first) {
+                                                item.copy(
+                                                    playersCount = result.playersCount,
+                                                    status = result.status
+                                                )
+                                            } else item
+                                        }
+                                        message = "بازیکن از سانس حذف شد."
+                                    } else {
+                                        message = result.message
+                                    }
+                                } catch (e: Exception) {
+                                    message = "حذف بازیکن ناموفق بود."
+                                } finally {
+                                    removingPlayerId = null
+                                }
+                            }
+                        } else {
+                            message = "اتصال اینترنت یا ورود معتبر در دسترس نیست."
+                        }
+                    }
+                ) {
+                    Text("حذف بازیکن", color = Red)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoval = null }) {
+                    Text("انصراف")
+                }
+            }
+        )
+    }
+}
