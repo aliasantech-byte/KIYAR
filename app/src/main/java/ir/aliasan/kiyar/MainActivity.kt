@@ -2796,6 +2796,7 @@ private fun SessionInvitationScreen(
     token: String?,
     isOnline: Boolean
 ) {
+    var selectedMode by remember { mutableStateOf("received") }
     var sessions by remember { mutableStateOf<List<SessionItem>>(emptyList()) }
     var selectedSessionId by remember { mutableStateOf<Long?>(null) }
     var playerCodeInput by remember { mutableStateOf("") }
@@ -2804,9 +2805,20 @@ private fun SessionInvitationScreen(
     var message by remember { mutableStateOf("") }
     var messageIsError by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
+
+    var invitations by remember {
+        mutableStateOf<List<ReceivedSessionInvitation>>(emptyList())
+    }
+    var isLoadingInvitations by remember { mutableStateOf(false) }
+    var respondingInvitationId by remember { mutableStateOf<Long?>(null) }
+    var invitationMessage by remember { mutableStateOf("") }
+    var invitationMessageIsError by remember { mutableStateOf(false) }
+    var invitationRefreshKey by remember { mutableIntStateOf(0) }
+
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(token, isOnline, refreshKey) {
+        if (selectedMode != "send") return@LaunchedEffect
         if (token.isNullOrBlank()) {
             message = "اطلاعات ورود در دسترس نیست."
             messageIsError = true
@@ -2817,7 +2829,6 @@ private fun SessionInvitationScreen(
             messageIsError = true
             return@LaunchedEffect
         }
-
         isLoadingSessions = true
         message = ""
         try {
@@ -2843,6 +2854,40 @@ private fun SessionInvitationScreen(
         }
     }
 
+    LaunchedEffect(token, isOnline, invitationRefreshKey, selectedMode) {
+        if (selectedMode != "received") return@LaunchedEffect
+        if (token.isNullOrBlank()) {
+            invitationMessage = "اطلاعات ورود در دسترس نیست."
+            invitationMessageIsError = true
+            return@LaunchedEffect
+        }
+        if (!isOnline) {
+            invitationMessage = "برای دریافت دعوت‌ها، اینترنت را وصل کن."
+            invitationMessageIsError = true
+            return@LaunchedEffect
+        }
+        isLoadingInvitations = true
+        invitationMessage = ""
+        try {
+            val result = ApiClient.getSessionInvitations(token)
+            if (result.success) {
+                invitations = result.invitations
+                if (invitations.isEmpty()) {
+                    invitationMessage = "در حال حاضر دعوت جدیدی نداری."
+                    invitationMessageIsError = false
+                }
+            } else {
+                invitationMessage = result.message
+                invitationMessageIsError = true
+            }
+        } catch (e: Exception) {
+            invitationMessage = "دریافت دعوت‌ها ناموفق بود."
+            invitationMessageIsError = true
+        } finally {
+            isLoadingInvitations = false
+        }
+    }
+
     val selectedSession = sessions.firstOrNull { it.id == selectedSessionId }
 
     Column(
@@ -2850,177 +2895,328 @@ private fun SessionInvitationScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            "دعوت بازیکن به سانس",
+            "دعوت‌ها",
             color = Green,
             fontSize = 23.sp,
             fontWeight = FontWeight.Bold
         )
-        Text(
-            "شناسه اختصاصی بازیکن را وارد کن تا برای او دعوت ارسال شود.",
-            color = Gray,
-            fontSize = 13.sp
-        )
-
-        OutlinedButton(
-            onClick = { refreshKey++ },
-            enabled = isOnline && !isLoadingSessions && !isSending,
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("به‌روزرسانی سانس‌های من", color = Green)
+            Button(
+                onClick = { selectedMode = "received" },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (selectedMode == "received") Green else CardBackground,
+                    contentColor = if (selectedMode == "received") Navy else White
+                )
+            ) {
+                Text("دعوت‌های دریافتی")
+            }
+            Button(
+                onClick = { selectedMode = "send" },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (selectedMode == "send") Green else CardBackground,
+                    contentColor = if (selectedMode == "send") Navy else White
+                )
+            ) {
+                Text("دعوت بازیکن")
+            }
         }
 
-        if (isLoadingSessions) {
-            CircularProgressIndicator(
-                color = Green,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-        }
-
-        if (sessions.isNotEmpty()) {
-            Text("۱. سانس موردنظر را انتخاب کن", color = White, fontWeight = FontWeight.Bold)
-            sessions.forEach { session ->
+        if (selectedMode == "received") {
+            OutlinedButton(
+                onClick = { invitationRefreshKey++ },
+                enabled = isOnline && !isLoadingInvitations && respondingInvitationId == null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("به‌روزرسانی دعوت‌ها", color = Green)
+            }
+            if (isLoadingInvitations) {
+                CircularProgressIndicator(
+                    color = Green,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                )
+            }
+            invitations.forEach { invitation ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (selectedSessionId == session.id) {
-                            Color(0xFF294B55)
-                        } else {
-                            CardBackground
-                        }
-                    )
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardBackground)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(session.venueName, color = White, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                "${session.city} • ${gregorianDateToPersian(session.sessionDate) ?: session.sessionDate} • ${session.startTime}",
+                                "دعوت به بازی فوتسال",
+                                color = Green,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                when (invitation.status) {
+                                    "pending" -> "در انتظار پاسخ"
+                                    "accepted" -> "پذیرفته‌شده"
+                                    "rejected" -> "ردشده"
+                                    "cancelled" -> "لغوشده"
+                                    else -> invitation.status
+                                },
+                                color = if (invitation.status == "pending") Green else Gray,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Text("دعوت‌کننده: ${invitation.inviterName}", color = White)
+                        Text(invitation.venueName, color = White, fontWeight = FontWeight.Bold)
+                        Text(
+                            listOf(
+                                invitation.city,
+                                gregorianDateToPersian(invitation.sessionDate) ?: invitation.sessionDate,
+                                invitation.startTime
+                            ).filter { it.isNotBlank() }.joinToString(" • "),
+                            color = Gray,
+                            fontSize = 12.sp
+                        )
+                        if (invitation.capacity > 0) {
+                            Text(
+                                "ظرفیت: ${persianDigits(invitation.playersCount.toString())} از ${persianDigits(invitation.capacity.toString())}",
                                 color = Gray,
                                 fontSize = 12.sp
                             )
-                            Text(
-                                "ظرفیت: ${persianDigits(session.playersCount.toString())} از ${persianDigits(session.capacity.toString())}",
-                                color = Green,
-                                fontSize = 12.sp
-                            )
                         }
-                        RadioButton(
-                            selected = selectedSessionId == session.id,
-                            onClick = { selectedSessionId = session.id },
-                            enabled = !isSending,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = Green,
-                                unselectedColor = Gray
-                            )
-                        )
-                    }
-                }
-            }
-
-            Text("۲. شناسه بازیکن", color = White, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                value = playerCodeInput,
-                onValueChange = {
-                    playerCodeInput = it.uppercase().filter { ch ->
-                        ch.isLetterOrDigit() || ch == '-'
-                    }.take(16)
-                    message = ""
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !isSending,
-                singleLine = true,
-                label = { Text("مثلاً KIYAR-A82K9F12BC") },
-                placeholder = { Text("KIYAR-XXXXXXXXXX") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                shape = RoundedCornerShape(14.dp),
-                colors = authFieldColors()
-            )
-
-            Button(
-                onClick = {
-                    val activeToken = token
-                    val code = playerCodeInput.trim()
-                    when {
-                        activeToken.isNullOrBlank() -> {
-                            message = "ورود معتبر در دسترس نیست."
-                            messageIsError = true
-                        }
-                        !isOnline -> {
-                            message = "اتصال اینترنت برقرار نیست."
-                            messageIsError = true
-                        }
-                        selectedSessionId == null -> {
-                            message = "ابتدا یک سانس را انتخاب کن."
-                            messageIsError = true
-                        }
-                        !code.matches(Regex("^KIYAR-[A-F0-9]{10}$")) -> {
-                            message = "شناسه باید با قالب KIYAR- و ۱۰ کاراکتر باشد."
-                            messageIsError = true
-                        }
-                        selectedSession?.let { it.playersCount >= it.capacity } == true -> {
-                            message = "ظرفیت این سانس تکمیل شده است."
-                            messageIsError = true
-                        }
-                        else -> {
-                            scope.launch {
-                                isSending = true
-                                message = ""
-                                try {
-                                    val result = ApiClient.sendSessionInvitation(
-                                        activeToken,
-                                        selectedSessionId!!,
-                                        code
+                        if (invitation.status == "pending") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val activeToken = token
+                                        if (!activeToken.isNullOrBlank() && isOnline) {
+                                            scope.launch {
+                                                respondingInvitationId = invitation.id
+                                                invitationMessage = ""
+                                                try {
+                                                    val result = ApiClient.respondToSessionInvitation(
+                                                        activeToken,
+                                                        invitation.id,
+                                                        true
+                                                    )
+                                                    invitationMessage = result.message
+                                                    invitationMessageIsError = !result.success
+                                                    if (result.success) {
+                                                        invitations = invitations.map {
+                                                            if (it.id == invitation.id) it.copy(status = "accepted") else it
+                                                        }
+                                                    }
+                                                } finally {
+                                                    respondingInvitationId = null
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = isOnline && respondingInvitationId == null,
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Green,
+                                        contentColor = Navy
                                     )
-                                    message = result.message
-                                    messageIsError = !result.success
-                                    if (result.success) {
-                                        playerCodeInput = ""
-                                    }
-                                } catch (e: Exception) {
-                                    message = "ارسال دعوت ناموفق بود."
-                                    messageIsError = true
-                                } finally {
-                                    isSending = false
+                                ) {
+                                    if (respondingInvitationId == invitation.id) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            color = Navy
+                                        )
+                                    } else Text("قبول دعوت")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val activeToken = token
+                                        if (!activeToken.isNullOrBlank() && isOnline) {
+                                            scope.launch {
+                                                respondingInvitationId = invitation.id
+                                                invitationMessage = ""
+                                                try {
+                                                    val result = ApiClient.respondToSessionInvitation(
+                                                        activeToken,
+                                                        invitation.id,
+                                                        false
+                                                    )
+                                                    invitationMessage = result.message
+                                                    invitationMessageIsError = !result.success
+                                                    if (result.success) {
+                                                        invitations = invitations.map {
+                                                            if (it.id == invitation.id) it.copy(status = "rejected") else it
+                                                        }
+                                                    }
+                                                } finally {
+                                                    respondingInvitationId = null
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = isOnline && respondingInvitationId == null,
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)
+                                ) {
+                                    Text("رد دعوت")
                                 }
                             }
                         }
                     }
-                },
-                enabled = !isSending && isOnline && !isLoadingSessions && sessions.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Green,
-                    contentColor = Navy,
-                    disabledContainerColor = Gray
-                ),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                if (isSending) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(21.dp),
-                        color = Navy
-                    )
-                } else {
-                    Text("ارسال دعوت")
                 }
             }
-        }
-
-        if (message.isNotBlank()) {
+            if (invitationMessage.isNotBlank()) {
+                Text(
+                    invitationMessage,
+                    color = if (invitationMessageIsError) Red else Green,
+                    fontSize = 13.sp
+                )
+            }
+        } else {
             Text(
-                message,
-                color = if (messageIsError) Red else Green,
+                "شناسه اختصاصی بازیکن را وارد کن تا برای او دعوت ارسال شود.",
+                color = Gray,
                 fontSize = 13.sp
             )
+            OutlinedButton(
+                onClick = { refreshKey++ },
+                enabled = isOnline && !isLoadingSessions && !isSending,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("به‌روزرسانی سانس‌های من", color = Green)
+            }
+            if (isLoadingSessions) {
+                CircularProgressIndicator(
+                    color = Green,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                )
+            }
+            if (sessions.isNotEmpty()) {
+                Text("۱. سانس موردنظر را انتخاب کن", color = White, fontWeight = FontWeight.Bold)
+                sessions.forEach { session ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (selectedSessionId == session.id) Color(0xFF294B55) else CardBackground
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(session.venueName, color = White, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${session.city} • ${gregorianDateToPersian(session.sessionDate) ?: session.sessionDate} • ${session.startTime}",
+                                    color = Gray,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    "ظرفیت: ${persianDigits(session.playersCount.toString())} از ${persianDigits(session.capacity.toString())}",
+                                    color = Green,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            RadioButton(
+                                selected = selectedSessionId == session.id,
+                                onClick = { selectedSessionId = session.id },
+                                enabled = !isSending,
+                                colors = RadioButtonDefaults.colors(selectedColor = Green, unselectedColor = Gray)
+                            )
+                        }
+                    }
+                }
+                Text("۲. شناسه بازیکن", color = White, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = playerCodeInput,
+                    onValueChange = {
+                        playerCodeInput = it.uppercase().filter { ch ->
+                            ch.isLetterOrDigit() || ch == '-'
+                        }.take(16)
+                        message = ""
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isSending,
+                    singleLine = true,
+                    label = { Text("مثلاً KIYAR-A82K9F12BC") },
+                    placeholder = { Text("KIYAR-XXXXXXXXXX") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = authFieldColors()
+                )
+                Button(
+                    onClick = {
+                        val activeToken = token
+                        val code = playerCodeInput.trim()
+                        when {
+                            activeToken.isNullOrBlank() -> {
+                                message = "ورود معتبر در دسترس نیست."
+                                messageIsError = true
+                            }
+                            !isOnline -> {
+                                message = "اتصال اینترنت برقرار نیست."
+                                messageIsError = true
+                            }
+                            selectedSessionId == null -> {
+                                message = "ابتدا یک سانس را انتخاب کن."
+                                messageIsError = true
+                            }
+                            !code.matches(Regex("^KIYAR-[A-F0-9]{10}$")) -> {
+                                message = "شناسه باید با قالب KIYAR- و ۱۰ کاراکتر باشد."
+                                messageIsError = true
+                            }
+                            selectedSession?.let { it.playersCount >= it.capacity } == true -> {
+                                message = "ظرفیت این سانس تکمیل شده است."
+                                messageIsError = true
+                            }
+                            else -> {
+                                scope.launch {
+                                    isSending = true
+                                    message = ""
+                                    try {
+                                        val result = ApiClient.sendSessionInvitation(
+                                            activeToken!!,
+                                            selectedSessionId!!,
+                                            code
+                                        )
+                                        message = result.message
+                                        messageIsError = !result.success
+                                        if (result.success) playerCodeInput = ""
+                                    } catch (e: Exception) {
+                                        message = "ارسال دعوت ناموفق بود."
+                                        messageIsError = true
+                                    } finally {
+                                        isSending = false
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isSending && isOnline && !isLoadingSessions && sessions.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Green,
+                        contentColor = Navy,
+                        disabledContainerColor = Gray
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    if (isSending) {
+                        CircularProgressIndicator(modifier = Modifier.size(21.dp), color = Navy)
+                    } else Text("ارسال دعوت")
+                }
+            }
+            if (message.isNotBlank()) {
+                Text(message, color = if (messageIsError) Red else Green, fontSize = 13.sp)
+            }
         }
-
-        Text(
-            "دعوت فقط برای سانس‌هایی ارسال می‌شود که سازنده آن‌ها هستی. بازیکن دعوت‌شده می‌تواند دعوت را بپذیرد یا رد کند.",
-            color = Gray,
-            fontSize = 12.sp
-        )
     }
 }
