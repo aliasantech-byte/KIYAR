@@ -277,6 +277,9 @@ fun KiyarApp() {
                     playerCode = playerCode,
                     token = savedToken,
                     isOnline = isOnline,
+                    onPlayerNameUpdated = { updatedName ->
+                        playerName = updatedName
+                    },
                     onLogout = {
                         TokenManager.clearToken(context)
                         savedToken = null
@@ -348,7 +351,8 @@ fun MainHomeScreen(
     playerCode: String?,
     token: String?,
     isOnline: Boolean,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onPlayerNameUpdated: (String) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var credits by remember { mutableIntStateOf(0) }
@@ -364,6 +368,10 @@ fun MainHomeScreen(
         mutableStateOf(false)
     }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showEditNameDialog by remember { mutableStateOf(false) }
+    var editedPlayerName by remember(playerName) { mutableStateOf(playerName) }
+    var isSavingPlayerName by remember { mutableStateOf(false) }
+    var editNameMessage by remember { mutableStateOf("") }
 
     val scope = rememberCoroutineScope()
     val pullRefreshState = rememberPullToRefreshState()
@@ -723,6 +731,17 @@ fun MainHomeScreen(
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold
                                 )
+                                OutlinedButton(
+                                    onClick = {
+                                        editedPlayerName = playerName
+                                        editNameMessage = ""
+                                        showEditNameDialog = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)
+                                ) {
+                                    Text("ویرایش نام بازیکن")
+                                }
                                 if (!playerCode.isNullOrBlank()) {
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
@@ -2727,6 +2746,107 @@ private fun ManageCreatedSessionsScreen(
                 }
             }
         }
+    }
+
+    if (showEditNameDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isSavingPlayerName) showEditNameDialog = false
+            },
+            title = { Text("ویرایش نام بازیکن") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("نام جدید بین ۲ تا ۳۰ کاراکتر باشد.", color = Gray, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = editedPlayerName,
+                        onValueChange = {
+                            if (it.length <= 30) {
+                                editedPlayerName = it
+                                editNameMessage = ""
+                            }
+                        },
+                        enabled = !isSavingPlayerName,
+                        singleLine = true,
+                        label = { Text("نام بازیکن") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = authFieldColors()
+                    )
+                    if (editNameMessage.isNotBlank()) {
+                        Text(
+                            editNameMessage,
+                            color = Red,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isSavingPlayerName,
+                    onClick = {
+                        val cleanName = editedPlayerName.trim()
+                        when {
+                            cleanName.length !in 2..30 -> {
+                                editNameMessage = "نام باید بین ۲ تا ۳۰ کاراکتر باشد."
+                            }
+                            cleanName == playerName -> {
+                                showEditNameDialog = false
+                            }
+                            token.isNullOrBlank() -> {
+                                editNameMessage = "نشست ورود معتبر نیست؛ دوباره وارد شوید."
+                            }
+                            !isOnline -> {
+                                editNameMessage = "برای ذخیره نام، اینترنت را وصل کنید."
+                            }
+                            else -> {
+                                scope.launch {
+                                    isSavingPlayerName = true
+                                    editNameMessage = ""
+                                    try {
+                                        val result = ApiClient.completeProfile(
+                                            playerName = cleanName,
+                                            token = token
+                                        )
+                                        if (result.success) {
+                                            onPlayerNameUpdated(cleanName)
+                                            showEditNameDialog = false
+                                        } else {
+                                            editNameMessage = result.message
+                                        }
+                                    } catch (e: Exception) {
+                                        editNameMessage = "ذخیره نام با خطا مواجه شد."
+                                    } finally {
+                                        isSavingPlayerName = false
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    if (isSavingPlayerName) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Green,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("ذخیره", color = Green)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isSavingPlayerName,
+                    onClick = { showEditNameDialog = false }
+                ) {
+                    Text("انصراف", color = Gray)
+                }
+            },
+            containerColor = CardBackground,
+            titleContentColor = White,
+            textContentColor = White
+        )
     }
 
     val removal = pendingRemoval
