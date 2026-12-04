@@ -78,6 +78,16 @@ data class SessionMembersResult(
     val members: List<SessionMember> = emptyList()
 )
 
+
+data class SendSessionInvitationResult(
+    val success: Boolean,
+    val message: String,
+    val invitationId: Long? = null,
+    val sessionId: Long? = null,
+    val inviteeUserId: Long? = null,
+    val status: String = ""
+)
+
 data class RemoveSessionPlayerResult(
     val success: Boolean,
     val message: String,
@@ -631,6 +641,61 @@ object ApiClient {
 
         } catch (e: Exception) {
             JoinSessionResult(
+                success = false,
+                message = "خطای فنی: ${e.javaClass.simpleName} - ${e.message ?: "ارتباط با سرور برقرار نشد."}"
+            )
+        }
+    }
+
+    suspend fun sendSessionInvitation(
+        token: String,
+        sessionId: Long,
+        playerCode: String
+    ): SendSessionInvitationResult {
+        return try {
+            if (sessionId <= 0L) {
+                return SendSessionInvitationResult(
+                    success = false,
+                    message = "شناسه سانس معتبر نیست."
+                )
+            }
+
+            val normalizedCode = playerCode.trim().uppercase()
+            if (!normalizedCode.matches(Regex("^KIYAR-[A-F0-9]{10}$"))) {
+                return SendSessionInvitationResult(
+                    success = false,
+                    message = "شناسه بازیکن معتبر نیست."
+                )
+            }
+
+            val body = JSONObject().apply {
+                put("session_id", sessionId)
+                put("player_code", normalizedCode)
+            }
+
+            val response = post(
+                endpoint = "send-session-invitation.php",
+                body = body,
+                token = token
+            )
+            val data = response.optJSONObject("data")
+
+            SendSessionInvitationResult(
+                success = response.optBoolean("success", false),
+                message = response.optString(
+                    "message",
+                    "پاسخ نامعتبر از سرور"
+                ),
+                invitationId = data?.optLong("invitation_id", 0L)
+                    ?.takeIf { it > 0L },
+                sessionId = data?.optLong("session_id", 0L)
+                    ?.takeIf { it > 0L },
+                inviteeUserId = data?.optLong("invitee_user_id", 0L)
+                    ?.takeIf { it > 0L },
+                status = data?.optString("status", "").orEmpty()
+            )
+        } catch (e: Exception) {
+            SendSessionInvitationResult(
                 success = false,
                 message = "خطای فنی: ${e.javaClass.simpleName} - ${e.message ?: "ارتباط با سرور برقرار نشد."}"
             )
