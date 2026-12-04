@@ -2777,7 +2777,7 @@ private fun SessionInvitationScreen(
             val result = ApiClient.getSessions(token)
             if (result.success) {
                 sessions = result.sessions.filter { it.isCreator }
-                if (selectedSessionId !in sessions.map { it.id }) {
+                if (selectedSessionId?.let { id -> sessions.none { it.id == id } } == true) {
                     selectedSessionId = null
                 }
                 if (sessions.isEmpty()) {
