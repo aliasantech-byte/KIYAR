@@ -276,7 +276,15 @@ fun KiyarApp() {
                     playerName = playerName,
                     playerCode = playerCode,
                     token = savedToken,
-                    isOnline = isOnline
+                    isOnline = isOnline,
+                    onLogout = {
+                        TokenManager.clearToken(context)
+                        savedToken = null
+                        userEmail = ""
+                        playerName = ""
+                        playerCode = null
+                        screen = "welcome"
+                    }
                 )
             }
 
@@ -339,7 +347,8 @@ fun MainHomeScreen(
     playerName: String,
     playerCode: String?,
     token: String?,
-    isOnline: Boolean
+    isOnline: Boolean,
+    onLogout: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var credits by remember { mutableIntStateOf(0) }
@@ -354,6 +363,7 @@ fun MainHomeScreen(
     var showCreatedSessions by remember {
         mutableStateOf(false)
     }
+    var showLogoutDialog by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val pullRefreshState = rememberPullToRefreshState()
@@ -790,6 +800,17 @@ fun MainHomeScreen(
                                         }
                                     }
                                 }
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = { showLogoutDialog = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !showLogoutDialog,
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = Red
+                                    )
+                                ) {
+                                    Text("خروج از حساب کاربری")
+                                }
                             }
                         }
                     }
@@ -806,6 +827,32 @@ fun MainHomeScreen(
                 )
             }
         }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("خروج از حساب کاربری") },
+            text = { Text("آیا مطمئنی می‌خواهی از حساب کی‌یار خارج شوی؟") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutDialog = false
+                        onLogout()
+                    }
+                ) {
+                    Text("خروج", color = Red)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("انصراف", color = Green)
+                }
+            },
+            containerColor = CardBackground,
+            titleContentColor = White,
+            textContentColor = Gray
+        )
     }
 }
 
