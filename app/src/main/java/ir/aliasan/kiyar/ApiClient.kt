@@ -88,6 +88,24 @@ data class SendSessionInvitationResult(
     val status: String = ""
 )
 
+data class ReceivedSessionInvitation(
+    val id: Long,
+    val inviterName: String,
+    val venueName: String,
+    val city: String,
+    val sessionDate: String,
+    val startTime: String,
+    val capacity: Int,
+    val playersCount: Int,
+    val status: String
+)
+
+data class SessionInvitationsResult(
+    val success: Boolean,
+    val message: String,
+    val invitations: List<ReceivedSessionInvitation> = emptyList()
+)
+
 data class RemoveSessionPlayerResult(
     val success: Boolean,
     val message: String,
@@ -644,6 +662,79 @@ object ApiClient {
                 success = false,
                 message = "خطای فنی: ${e.javaClass.simpleName} - ${e.message ?: "ارتباط با سرور برقرار نشد."}"
             )
+        }
+    }
+
+    suspend fun getSessionInvitations(token: String): SessionInvitationsResult {
+        return try {
+            val response = get("get-session-invitations.php", token)
+            val success = response.optBoolean("success", false)
+            val data = response.optJSONObject("data")
+            val array = data?.optJSONArray("invitations")
+            val invitations = mutableListOf<ReceivedSessionInvitation>()
+
+            if (success && array != null) {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val invitationId = item.optLong(
+                        "invitation_id",
+                        item.optLong("id", 0L)
+                    )
+                    if (invitationId <= 0L) continue
+                    invitations.add(
+                        ReceivedSessionInvitation(
+                            id = invitationId,
+                            inviterName = item.optString("inviter_name", "بازیکن کی‌یار")
+                                .takeIf { it.isNotBlank() && it != "null" } ?: "بازیکن کی‌یار",
+                            venueName = item.optString("venue_name", "سالن فوتسال")
+                                .takeIf { it.isNotBlank() && it != "null" } ?: "سالن فوتسال",
+                            city = item.optString("city", ""),
+                            sessionDate = item.optString("session_date", ""),
+                            startTime = item.optString("start_time", ""),
+                            capacity = item.optInt("capacity", 0),
+                            playersCount = item.optInt("players_count", 0),
+                            status = item.optString("status", "pending")
+                        )
+                    )
+                }
+            }
+            SessionInvitationsResult(
+                success = success,
+                message = response.optString("message", "پاسخ نامعتبر از سرور"),
+                invitations = invitations
+            )
+        } catch (e: Exception) {
+            SessionInvitationsResult(
+                success = false,
+                message = "دریافت دعوت‌ها ناموفق بود: ${e.message ?: "ارتباط با سرور برقرار نشد."}"
+            )
+        }
+    }
+
+    suspend fun respondToSessionInvitation(
+        token: String,
+        invitationId: Long,
+        accept: Boolean
+    ): ApiResult {
+        return try {
+            if (invitationId <= 0L) {
+                return ApiResult(false, "شناسه دعوت معتبر نیست.")
+            }
+            val body = JSONObject().apply {
+                put("invitation_id", invitationId)
+            }
+            val endpoint = if (accept) {
+                "accept-session-invitation.php"
+            } else {
+                "reject-session-invitation.php"
+            }
+            val response = post(endpoint, body, token)
+            ApiResult(
+                success = response.optBoolean("success", false),
+                message = response.optString("message", "پاسخ نامعتبر از سرور")
+            )
+        } catch (e: Exception) {
+            ApiResult(false, "ثبت پاسخ دعوت ناموفق بود: ${e.message ?: "ارتباط با سرور برقرار نشد."}")
         }
     }
 
