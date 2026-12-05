@@ -1605,21 +1605,28 @@ private fun SessionsScreen(
                                                 joinMessage = result.message
 
                                                 if (result.success) {
-                                                    sessions = sessions.map { item ->
-                                                        if (item.id == session.id) {
-                                                            item.copy(
-                                                                playersCount = result.playersCount,
-                                                                status = result.status.ifBlank {
-                                                                    if (result.playersCount >= item.capacity) {
-                                                                        "full"
-                                                                    } else {
-                                                                        "open"
-                                                                    }
-                                                                },
-                                                                isJoined = true
-                                                            )
-                                                        } else {
-                                                            item
+                                                    if (session.accessMode == "public_approval") {
+                                                        joinMessage = result.message.ifBlank {
+                                                            "درخواست عضویت ثبت شد و در انتظار تأیید سازنده است."
+                                                        }
+                                                        refreshKey++
+                                                    } else {
+                                                        sessions = sessions.map { item ->
+                                                            if (item.id == session.id) {
+                                                                item.copy(
+                                                                    playersCount = result.playersCount,
+                                                                    status = result.status.ifBlank {
+                                                                        if (result.playersCount >= item.capacity) {
+                                                                            "full"
+                                                                        } else {
+                                                                            "open"
+                                                                        }
+                                                                    },
+                                                                    isJoined = true
+                                                                )
+                                                            } else {
+                                                                item
+                                                            }
                                                         }
                                                     }
                                                 } else {
@@ -1655,7 +1662,11 @@ private fun SessionsScreen(
                                     )
                                 } else {
                                     Text(
-                                        "عضویت در سانس (رایگان)",
+                                        if (session.accessMode == "public_approval") {
+                                            "درخواست عضویت"
+                                        } else {
+                                            "عضویت در سانس (رایگان)"
+                                        },
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
