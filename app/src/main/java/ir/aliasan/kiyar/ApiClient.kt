@@ -157,6 +157,16 @@ data class RemoveSessionPlayerResult(
     val status: String = ""
 )
 
+
+data class SessionInviteLinkResult(
+    val success: Boolean,
+    val message: String,
+    val sessionId: Long? = null,
+    val inviteToken: String? = null,
+    val active: Boolean = false,
+    val hasLink: Boolean = false
+)
+
 object ApiClient {
 
     private const val BASE_URL =
@@ -1123,4 +1133,57 @@ object ApiClient {
             )
         }
     }
+
+    suspend fun createSessionInviteLink(token: String, sessionId: Long): SessionInviteLinkResult {
+        return try {
+            val response = post(
+                "create-session-invite-link.php",
+                JSONObject().put("session_id", sessionId),
+                token
+            )
+            SessionInviteLinkResult(
+                success = response.optBoolean("success", false),
+                message = response.optString("message", "پاسخ نامعتبر از سرور"),
+                sessionId = response.optLong("session_id", sessionId),
+                inviteToken = response.optString("invite_token").takeIf { it.isNotBlank() && it != "null" },
+                active = response.optBoolean("active", false)
+            )
+        } catch (e: Exception) {
+            SessionInviteLinkResult(false, "خطای فنی: ${e.message ?: "ارتباط با سرور برقرار نشد."}")
+        }
+    }
+
+    suspend fun getSessionInviteLinkStatus(token: String, sessionId: Long): SessionInviteLinkResult {
+        return try {
+            val response = get("get-session-invite-link-status.php?session_id=$sessionId", token)
+            val data = response.optJSONObject("data")
+            SessionInviteLinkResult(
+                success = response.optBoolean("success", false),
+                message = response.optString("message", "پاسخ نامعتبر از سرور"),
+                sessionId = sessionId,
+                active = data?.optBoolean("active", false) ?: false,
+                hasLink = data?.optBoolean("has_link", false) ?: false
+            )
+        } catch (e: Exception) {
+            SessionInviteLinkResult(false, "خطای فنی: ${e.message ?: "ارتباط با سرور برقرار نشد."}")
+        }
+    }
+
+    suspend fun revokeSessionInviteLink(token: String, sessionId: Long): ApiResult {
+        return try {
+            val response = post(
+                "revoke-session-invite-link.php",
+                JSONObject().put("session_id", sessionId),
+                token
+            )
+            ApiResult(
+                response.optBoolean("success", false),
+                response.optString("message", "پاسخ نامعتبر از سرور")
+            )
+        } catch (e: Exception) {
+            ApiResult(false, "خطای فنی: ${e.message ?: "ارتباط با سرور برقرار نشد."}")
+        }
+    }
+
+
 }
