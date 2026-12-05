@@ -2656,6 +2656,17 @@ private fun ManageCreatedSessionsScreen(
     var pendingRemoval by remember {
         mutableStateOf<Pair<Long, SessionMember>?>(null)
     }
+    var editingSession by remember { mutableStateOf<SessionItem?>(null) }
+    var editCity by remember { mutableStateOf("") }
+    var editVenue by remember { mutableStateOf("") }
+    var editDate by remember { mutableStateOf("") }
+    var editTime by remember { mutableStateOf("") }
+    var editCapacity by remember { mutableStateOf("") }
+    var editDescription by remember { mutableStateOf("") }
+    var editAccessMode by remember { mutableStateOf("public_open") }
+    var editMemberInviteMode by remember { mutableStateOf("creator_only") }
+    var isSavingSession by remember { mutableStateOf(false) }
+    var editSessionMessage by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(token, isOnline, refreshKey) {
@@ -2749,6 +2760,24 @@ private fun ManageCreatedSessionsScreen(
                         fontSize = 13.sp
                     )
                     Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            editingSession = session
+                            editCity = session.city
+                            editVenue = session.venueName
+                            editDate = gregorianDateToPersian(session.sessionDate) ?: ""
+                            editTime = session.startTime.take(5)
+                            editCapacity = session.capacity.toString()
+                            editDescription = session.description
+                            editAccessMode = session.accessMode
+                            editMemberInviteMode = session.memberInviteMode
+                            editSessionMessage = ""
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = isOnline && !isSavingSession
+                    ) {
+                        Text("ویرایش اطلاعات سانس", color = Green)
+                    }
                     OutlinedButton(
                         onClick = {
                             if (expandedSessionId == session.id) {
@@ -3075,6 +3104,123 @@ private fun ManageCreatedSessionsScreen(
                 }
             }
         }
+    }
+
+    val sessionToEdit = editingSession
+    if (sessionToEdit != null) {
+        AlertDialog(
+            onDismissRequest = { if (!isSavingSession) editingSession = null },
+            title = { Text("ویرایش سانس") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(value = editCity, onValueChange = { editCity = it }, label = { Text("شهر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editVenue, onValueChange = { editVenue = it }, label = { Text("نام سالن") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editDate, onValueChange = { editDate = it }, label = { Text("تاریخ شمسی (مثلاً ۱۴۰۵/۰۹/۱۵)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editTime, onValueChange = { editTime = it.take(5) }, label = { Text("ساعت شروع (مثلاً ۱۹:۰۰)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editCapacity, onValueChange = { editCapacity = englishDigits(it).filter(Char::isDigit).take(2) }, label = { Text("ظرفیت کل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editDescription, onValueChange = { editDescription = it.take(1000) }, label = { Text("توضیحات") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    Text("نوع دسترسی", color = Green, fontWeight = FontWeight.Bold)
+                    listOf(
+                        "public_open" to "عمومی؛ عضویت آزاد",
+                        "public_approval" to "عمومی؛ با تأیید سازنده",
+                        "private_approval" to "خصوصی؛ با لینک و تأیید سازنده",
+                        "private_invite_only" to "خصوصی؛ فقط با دعوت سازنده"
+                    ).forEach { (value, label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = editAccessMode == value, onClick = {
+                                editAccessMode = value
+                                if (value == "private_invite_only") editMemberInviteMode = "creator_only"
+                            }, enabled = !isSavingSession)
+                            Text(label, color = White, fontSize = 12.sp)
+                        }
+                    }
+                    Text("مجوز دعوت اعضا", color = Green, fontWeight = FontWeight.Bold)
+                    listOf(
+                        "creator_only" to "فقط سازنده",
+                        "member_approval" to "اعضا دعوت کنند؛ با تأیید سازنده",
+                        "member_auto_accept" to "اعضا دعوت کنند؛ پذیرش خودکار"
+                    ).forEach { (value, label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = editMemberInviteMode == value,
+                                onClick = { editMemberInviteMode = value },
+                                enabled = !isSavingSession && editAccessMode != "private_invite_only"
+                            )
+                            Text(label, color = if (editAccessMode == "private_invite_only") Gray else White, fontSize = 12.sp)
+                        }
+                    }
+                    if (editSessionMessage.isNotBlank()) {
+                        Text(editSessionMessage, color = Red, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isSavingSession && isOnline,
+                    onClick = {
+                        val activeToken = token
+                        val convertedDate = persianDateToGregorian(editDate.trim())
+                        val cleanTime = englishDigits(editTime.trim())
+                        val cleanCapacity = englishDigits(editCapacity.trim()).toIntOrNull()
+                        when {
+                            activeToken.isNullOrBlank() -> editSessionMessage = "ورود معتبر در دسترس نیست."
+                            !isOnline -> editSessionMessage = "اتصال اینترنت برقرار نیست."
+                            editCity.trim().isBlank() -> editSessionMessage = "شهر را وارد کن."
+                            editVenue.trim().isBlank() -> editSessionMessage = "نام سالن را وارد کن."
+                            convertedDate == null -> editSessionMessage = "تاریخ شمسی معتبر وارد کن."
+                            !cleanTime.matches(Regex("^(?:[01]\\d|2[0-3]):[0-5]\\d$")) -> editSessionMessage = "ساعت را به شکل ۱۹:۰۰ وارد کن."
+                            cleanCapacity == null || cleanCapacity !in 2..30 -> editSessionMessage = "ظرفیت باید بین ۲ تا ۳۰ نفر باشد."
+                            cleanCapacity < sessionToEdit.playersCount -> editSessionMessage = "ظرفیت نمی‌تواند از تعداد اعضای فعلی کمتر باشد."
+                            else -> scope.launch {
+                                isSavingSession = true
+                                editSessionMessage = ""
+                                try {
+                                    val result = ApiClient.updateSession(
+                                        token = activeToken,
+                                        sessionId = sessionToEdit.id,
+                                        city = editCity.trim(),
+                                        venueName = editVenue.trim(),
+                                        sessionDate = convertedDate,
+                                        startTime = cleanTime,
+                                        capacity = cleanCapacity,
+                                        description = editDescription.trim(),
+                                        accessMode = editAccessMode,
+                                        memberInviteMode = if (editAccessMode == "private_invite_only") "creator_only" else editMemberInviteMode
+                                    )
+                                    if (result.success) {
+                                        editingSession = null
+                                        refreshKey++
+                                        membersBySession = membersBySession - sessionToEdit.id
+                                        joinRequestsBySession = joinRequestsBySession - sessionToEdit.id
+                                        message = "اطلاعات سانس با موفقیت ویرایش شد."
+                                    } else {
+                                        editSessionMessage = result.message
+                                    }
+                                } catch (e: Exception) {
+                                    editSessionMessage = "ویرایش سانس ناموفق بود."
+                                } finally {
+                                    isSavingSession = false
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    if (isSavingSession) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Green)
+                    else Text("ذخیره تغییرات", color = Green)
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !isSavingSession, onClick = { editingSession = null }) {
+                    Text("انصراف", color = Gray)
+                }
+            },
+            containerColor = CardBackground,
+            titleContentColor = White,
+            textContentColor = White
+        )
     }
 
     val removal = pendingRemoval
