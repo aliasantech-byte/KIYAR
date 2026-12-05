@@ -41,11 +41,23 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var inviteTokenState by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        inviteTokenState = intent?.data?.getQueryParameter("token")
         setContent {
-            KiyarApp()
+            KiyarApp(
+                pendingInviteToken = inviteTokenState,
+                onInviteTokenConsumed = { inviteTokenState = null }
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        inviteTokenState = intent.data?.getQueryParameter("token")
     }
 }
 
@@ -139,7 +151,7 @@ fun rememberInternetConnection(): Boolean {
 }
 
 @Composable
-fun KiyarApp() {
+fun KiyarApp(pendingInviteToken: String? = null, onInviteTokenConsumed: () -> Unit = {}) {
     var screen by remember { mutableStateOf("checking") }
     var userEmail by remember { mutableStateOf("") }
     var playerName by remember { mutableStateOf("") }
@@ -152,6 +164,9 @@ fun KiyarApp() {
     var savedToken by remember { mutableStateOf<String?>(null) }
     var serverMessage by remember { mutableStateOf("") }
     var retryKey by remember { mutableIntStateOf(0) }
+    var inviteResultMessage by remember { mutableStateOf("") }
+    var showInviteResult by remember { mutableStateOf(false) }
+    var processingInvite by remember { mutableStateOf(false) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val isOnline = rememberInternetConnection()
@@ -222,6 +237,27 @@ fun KiyarApp() {
             "home"
         } else {
             "profile"
+        }
+    }
+
+    LaunchedEffect(pendingInviteToken, savedToken, isOnline, screen) {
+        val inviteToken = pendingInviteToken ?: return@LaunchedEffect
+        val authToken = savedToken ?: return@LaunchedEffect
+        if (!isOnline || screen != "home" || processingInvite) return@LaunchedEffect
+        if (!inviteToken.matches(Regex("^[a-fA-F0-9]{64}$"))) {
+            inviteResultMessage = "لینک دعوت معتبر نیست."
+            showInviteResult = true
+            onInviteTokenConsumed()
+            return@LaunchedEffect
+        }
+        processingInvite = true
+        try {
+            val result = ApiClient.requestSessionJoinByLink(authToken, inviteToken)
+            inviteResultMessage = result.message
+            showInviteResult = true
+            onInviteTokenConsumed()
+        } finally {
+            processingInvite = false
         }
     }
 
@@ -307,6 +343,22 @@ fun KiyarApp() {
                         textAlign = TextAlign.Center
                     )
                 }
+            }
+
+            if (showInviteResult) {
+                AlertDialog(
+                    onDismissRequest = { showInviteResult = false },
+                    title = { Text("دعوت سانس کی‌یار") },
+                    text = { Text(inviteResultMessage) },
+                    confirmButton = {
+                        TextButton(onClick = { showInviteResult = false }) {
+                            Text("متوجه شدم", color = Green)
+                        }
+                    },
+                    containerColor = CardBackground,
+                    titleContentColor = White,
+                    textContentColor = White
+                )
             }
 
             if (isOnline && serverMessage.isNotBlank()) {
