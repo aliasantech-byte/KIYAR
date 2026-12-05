@@ -3,6 +3,7 @@ package ir.aliasan.kiyar
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -2667,6 +2668,11 @@ private fun ManageCreatedSessionsScreen(
     var editMemberInviteMode by remember { mutableStateOf("creator_only") }
     var isSavingSession by remember { mutableStateOf(false) }
     var editSessionMessage by remember { mutableStateOf("") }
+    var inviteLinks by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    var inviteLinkActive by remember { mutableStateOf<Map<Long, Boolean>>(emptyMap()) }
+    var inviteLinkBusy by remember { mutableStateOf<Long?>(null) }
+    var inviteLinkMessage by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(token, isOnline, refreshKey) {
@@ -2777,6 +2783,107 @@ private fun ManageCreatedSessionsScreen(
                         enabled = isOnline && !isSavingSession
                     ) {
                         Text("ویرایش اطلاعات سانس", color = Green)
+                    }
+                    if (session.accessMode == "private_approval") {
+                        Spacer(Modifier.height(6.dp))
+                        Text("لینک دعوت اختصاصی", color = Green, fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = {
+                                val activeToken = token
+                                if (activeToken.isNullOrBlank() || !isOnline) {
+                                    inviteLinkMessage = inviteLinkMessage + (session.id to "برای ساخت لینک، ورود و اینترنت لازم است.")
+                                } else {
+                                    scope.launch {
+                                        inviteLinkBusy = session.id
+                                        inviteLinkMessage = inviteLinkMessage - session.id
+                                        try {
+                                            val result = ApiClient.createSessionInviteLink(activeToken, session.id)
+                                            if (result.success && !result.inviteToken.isNullOrBlank()) {
+                                                val shareUri = "kiyar://invite?token=\${result.inviteToken}"
+                                                inviteLinks = inviteLinks + (session.id to shareUri)
+                                                inviteLinkActive = inviteLinkActive + (session.id to true)
+                                                inviteLinkMessage = inviteLinkMessage + (session.id to "لینک ساخته شد. برای ارسال، اشتراک‌گذاری را بزن.")
+                                            } else {
+                                                inviteLinkMessage = inviteLinkMessage + (session.id to result.message)
+                                            }
+                                        } finally {
+                                            inviteLinkBusy = null
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = isOnline && inviteLinkBusy == null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (inviteLinkBusy == session.id) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Green)
+                            else Text("ساخت لینک دعوت", color = Green)
+                        }
+                        if (inviteLinks[session.id] != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    val link = inviteLinks[session.id].orEmpty()
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "برای درخواست عضویت در سانس \${session.venueName} در کی‌یار، این لینک را باز کن:\\n$link")
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "اشتراک‌گذاری لینک دعوت"))
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = inviteLinkActive[session.id] == true
+                            ) {
+                                Icon(Icons.Filled.Share, contentDescription = null, tint = Green)
+                                Spacer(Modifier.width(8.dp))
+                                Text("اشتراک‌گذاری لینک", color = Green)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val link = inviteLinks[session.id].orEmpty()
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("KIYAR invite", link))
+                                    Toast.makeText(context, "لینک کپی شد", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = inviteLinkActive[session.id] == true
+                            ) { Text("کپی لینک", color = Green) }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val activeToken = token
+                                if (!activeToken.isNullOrBlank() && isOnline) scope.launch {
+                                    inviteLinkBusy = session.id
+                                    try {
+                                        val result = ApiClient.getSessionInviteLinkStatus(activeToken, session.id)
+                                        if (result.success) {
+                                            inviteLinkActive = inviteLinkActive + (session.id to result.active)
+                                            inviteLinkMessage = inviteLinkMessage + (session.id to if (result.active) "لینک فعال است." else "لینک فعالی برای این سانس وجود ندارد.")
+                                        } else inviteLinkMessage = inviteLinkMessage + (session.id to result.message)
+                                    } finally { inviteLinkBusy = null }
+                                }
+                            },
+                            enabled = isOnline && inviteLinkBusy == null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("بررسی وضعیت لینک", color = Green) }
+                        if (inviteLinkActive[session.id] == true) {
+                            OutlinedButton(
+                                onClick = {
+                                    val activeToken = token
+                                    if (!activeToken.isNullOrBlank() && isOnline) scope.launch {
+                                        inviteLinkBusy = session.id
+                                        try {
+                                            val result = ApiClient.revokeSessionInviteLink(activeToken, session.id)
+                                            inviteLinkMessage = inviteLinkMessage + (session.id to result.message)
+                                            if (result.success) {
+                                                inviteLinkActive = inviteLinkActive + (session.id to false)
+                                                inviteLinks = inviteLinks - session.id
+                                            }
+                                        } finally { inviteLinkBusy = null }
+                                    }
+                                },
+                                enabled = isOnline && inviteLinkBusy == null,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("لغو لینک فعال", color = Red) }
+                        }
+                        inviteLinkMessage[session.id]?.let { Text(it, color = Gray, fontSize = 12.sp) }
                     }
                     OutlinedButton(
                         onClick = {
