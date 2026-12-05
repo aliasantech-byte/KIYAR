@@ -1186,4 +1186,25 @@ object ApiClient {
     }
 
 
+
+    suspend fun requestSessionJoinByLink(token: String, inviteToken: String): ApiResult {
+        return try {
+            if (!inviteToken.matches(Regex("^[a-fA-F0-9]{64}$"))) {
+                return ApiResult(false, "لینک دعوت معتبر نیست.")
+            }
+            val response = post(
+                "request-session-join-by-link.php",
+                JSONObject().put("invite_token", inviteToken),
+                token
+            )
+            ApiResult(
+                response.optBoolean("success", false),
+                response.optString("message", "پاسخ نامعتبر از سرور")
+            )
+        } catch (e: Exception) {
+            ApiResult(false, "ارسال درخواست عضویت ناموفق بود: ${e.message ?: "خطای ارتباط"}")
+        }
+    }
+
+
 }
