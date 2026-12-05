@@ -402,7 +402,9 @@ object ApiClient {
         sessionDate: String,
         startTime: String,
         capacity: Int,
-        description: String = ""
+        description: String = "",
+        accessMode: String = "public_open",
+        memberInviteMode: String = "creator_only"
     ): CreateSessionResult {
 
         return try {
@@ -414,6 +416,8 @@ object ApiClient {
                 put("start_time", startTime)
                 put("capacity", capacity)
                 put("description", description.trim())
+                put("access_mode", accessMode)
+                put("member_invite_mode", memberInviteMode)
             }
 
             val response = post(
