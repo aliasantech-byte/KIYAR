@@ -2641,6 +2641,12 @@ private fun ManageCreatedSessionsScreen(
     var membersBySession by remember {
         mutableStateOf<Map<Long, List<SessionMember>>>(emptyMap())
     }
+    var joinRequestsBySession by remember {
+        mutableStateOf<Map<Long, List<JoinRequestItem>>>(emptyMap())
+    }
+    var expandedRequestsSessionId by remember { mutableStateOf<Long?>(null) }
+    var loadingRequestsSessionId by remember { mutableStateOf<Long?>(null) }
+    var respondingJoinRequestId by remember { mutableStateOf<Long?>(null) }
     var expandedSessionId by remember { mutableStateOf<Long?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var loadingMembersId by remember { mutableStateOf<Long?>(null) }
@@ -2851,6 +2857,217 @@ private fun ManageCreatedSessionsScreen(
                                         }
                                     }
                                     HorizontalDivider(color = Gray.copy(alpha = 0.15f))
+                                }
+                            }
+                        }
+                    }
+
+                    if (session.accessMode == "public_approval" ||
+                        session.accessMode == "private_approval"
+                    ) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                if (expandedRequestsSessionId == session.id) {
+                                    expandedRequestsSessionId = null
+                                } else {
+                                    expandedRequestsSessionId = session.id
+                                    val activeToken = token
+                                    if (!activeToken.isNullOrBlank() && isOnline) {
+                                        scope.launch {
+                                            loadingRequestsSessionId = session.id
+                                            message = ""
+                                            try {
+                                                val result = ApiClient.getSessionJoinRequests(
+                                                    activeToken,
+                                                    session.id
+                                                )
+                                                if (result.success) {
+                                                    joinRequestsBySession =
+                                                        joinRequestsBySession + (session.id to result.requests)
+                                                } else {
+                                                    message = result.message
+                                                }
+                                            } catch (e: Exception) {
+                                                message = "دریافت درخواست‌های عضویت ناموفق بود."
+                                            } finally {
+                                                loadingRequestsSessionId = null
+                                            }
+                                        }
+                                    } else {
+                                        message = "برای دریافت درخواست‌ها، اینترنت و ورود معتبر لازم است."
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = isOnline && respondingJoinRequestId == null
+                        ) {
+                            Text(
+                                if (expandedRequestsSessionId == session.id) {
+                                    "بستن درخواست‌های عضویت"
+                                } else {
+                                    "بررسی درخواست‌های عضویت"
+                                },
+                                color = Green
+                            )
+                        }
+
+                        if (expandedRequestsSessionId == session.id) {
+                            Spacer(Modifier.height(6.dp))
+                            when {
+                                loadingRequestsSessionId == session.id -> {
+                                    CircularProgressIndicator(
+                                        color = Green,
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    )
+                                }
+                                joinRequestsBySession[session.id].orEmpty().isEmpty() -> {
+                                    Text(
+                                        "درخواست عضویت در انتظار بررسی وجود ندارد.",
+                                        color = Gray,
+                                        fontSize = 12.sp
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            val activeToken = token
+                                            if (!activeToken.isNullOrBlank() && isOnline) {
+                                                scope.launch {
+                                                    loadingRequestsSessionId = session.id
+                                                    try {
+                                                        val result = ApiClient.getSessionJoinRequests(
+                                                            activeToken,
+                                                            session.id
+                                                        )
+                                                        if (result.success) {
+                                                            joinRequestsBySession =
+                                                                joinRequestsBySession + (session.id to result.requests)
+                                                            message = ""
+                                                        } else {
+                                                            message = result.message
+                                                        }
+                                                    } finally {
+                                                        loadingRequestsSessionId = null
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Text("تازه‌سازی درخواست‌ها", color = Green)
+                                    }
+                                }
+                                else -> {
+                                    joinRequestsBySession[session.id].orEmpty().forEach { request ->
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = Navy.copy(alpha = 0.65f)
+                                            ),
+                                            shape = RoundedCornerShape(12.dp)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    request.playerName.ifBlank { "بازیکن کی‌یار" },
+                                                    color = White,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                if (request.playerCode.isNotBlank()) {
+                                                    Text(
+                                                        request.playerCode,
+                                                        color = Gray,
+                                                        fontSize = 11.sp
+                                                    )
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Button(
+                                                        onClick = {
+                                                            val activeToken = token
+                                                            if (!activeToken.isNullOrBlank() && isOnline) {
+                                                                scope.launch {
+                                                                    respondingJoinRequestId = request.requestId
+                                                                    try {
+                                                                        val result = ApiClient.respondToSessionJoinRequest(
+                                                                            activeToken,
+                                                                            request.requestId,
+                                                                            true
+                                                                        )
+                                                                        message = result.message
+                                                                        if (result.success) {
+                                                                            joinRequestsBySession =
+                                                                                joinRequestsBySession + (
+                                                                                    session.id to joinRequestsBySession[session.id].orEmpty()
+                                                                                        .filterNot { it.requestId == request.requestId }
+                                                                                )
+                                                                            refreshKey++
+                                                                        }
+                                                                    } catch (e: Exception) {
+                                                                        message = "تأیید درخواست ناموفق بود."
+                                                                    } finally {
+                                                                        respondingJoinRequestId = null
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        modifier = Modifier.weight(1f),
+                                                        enabled = isOnline && respondingJoinRequestId == null,
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = Green,
+                                                            contentColor = Navy
+                                                        )
+                                                    ) {
+                                                        if (respondingJoinRequestId == request.requestId) {
+                                                            CircularProgressIndicator(
+                                                                modifier = Modifier.size(16.dp),
+                                                                color = Navy,
+                                                                strokeWidth = 2.dp
+                                                            )
+                                                        } else Text("تأیید عضویت")
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            val activeToken = token
+                                                            if (!activeToken.isNullOrBlank() && isOnline) {
+                                                                scope.launch {
+                                                                    respondingJoinRequestId = request.requestId
+                                                                    try {
+                                                                        val result = ApiClient.respondToSessionJoinRequest(
+                                                                            activeToken,
+                                                                            request.requestId,
+                                                                            false
+                                                                        )
+                                                                        message = result.message
+                                                                        if (result.success) {
+                                                                            joinRequestsBySession =
+                                                                                joinRequestsBySession + (
+                                                                                    session.id to joinRequestsBySession[session.id].orEmpty()
+                                                                                        .filterNot { it.requestId == request.requestId }
+                                                                                )
+                                                                        }
+                                                                    } catch (e: Exception) {
+                                                                        message = "رد درخواست ناموفق بود."
+                                                                    } finally {
+                                                                        respondingJoinRequestId = null
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        modifier = Modifier.weight(1f),
+                                                        enabled = isOnline && respondingJoinRequestId == null,
+                                                        colors = ButtonDefaults.outlinedButtonColors(
+                                                            contentColor = Red
+                                                        )
+                                                    ) {
+                                                        Text("رد درخواست")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
