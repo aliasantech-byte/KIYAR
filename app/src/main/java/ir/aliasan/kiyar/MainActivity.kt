@@ -1770,6 +1770,8 @@ private fun CreateSessionScreen(
     var startTime by remember { mutableStateOf("") }
     var capacity by remember { mutableStateOf(persianDigits("12")) }
     var description by remember { mutableStateOf("") }
+    var accessMode by remember { mutableStateOf("public_open") }
+    var memberInviteMode by remember { mutableStateOf("creator_only") }
 
     var isSubmitting by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -1898,12 +1900,12 @@ private fun CreateSessionScreen(
                 message = ""
             },
             label = "ساعت شروع",
-            placeholder = "۱۸:۳۰",
+            placeholder = "مثلاً ۱۹:۴۵",
             keyboardType = KeyboardType.Ascii
         )
 
         Text(
-            "ساعت را به شکل ۲۴ ساعته وارد کن؛ مانند ۱۸:۳۰.",
+            "هر ساعت معتبر در قالب ۲۴ ساعته قابل قبول است؛ مانند ۱۹:۴۵.",
             color = Gray,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 5.dp)
@@ -1932,6 +1934,53 @@ private fun CreateSessionScreen(
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 5.dp)
         )
+
+        Spacer(Modifier.height(12.dp))
+
+        Text("نوع دسترسی سانس", color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Spacer(Modifier.height(6.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(
+                "public_open" to "عمومی؛ عضویت آزاد",
+                "public_approval" to "عمومی؛ با تأیید سازنده",
+                "private_approval" to "خصوصی؛ با لینک دعوت و تأیید سازنده",
+                "private_invite_only" to "خصوصی؛ فقط با دعوت مستقیم سازنده"
+            ).forEach { (value, label) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = accessMode == value,
+                        onClick = {
+                            accessMode = value
+                            if (value == "private_invite_only") memberInviteMode = "creator_only"
+                            message = ""
+                        },
+                        colors = RadioButtonDefaults.colors(selectedColor = Green, unselectedColor = Gray)
+                    )
+                    Text(label, color = White, fontSize = 13.sp)
+                }
+            }
+        }
+
+        if (accessMode != "private_invite_only") {
+            Spacer(Modifier.height(12.dp))
+            Text("چه کسانی اجازه دعوت بازیکن دارند؟", color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(
+                    "creator_only" to "فقط سازنده",
+                    "member_approval" to "اعضا با تأیید سازنده",
+                    "member_auto_accept" to "اعضا بدون نیاز به تأیید"
+                ).forEach { (value, label) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = memberInviteMode == value,
+                            onClick = { memberInviteMode = value; message = "" },
+                            colors = RadioButtonDefaults.colors(selectedColor = Green, unselectedColor = Gray)
+                        )
+                        Text(label, color = White, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
 
         Spacer(Modifier.height(12.dp))
 
@@ -2050,7 +2099,7 @@ private fun CreateSessionScreen(
                     !cleanTime.matches(
                         Regex("^(?:[01]\\d|2[0-3]):[0-5]\\d$")
                     ) -> {
-                        message = "ساعت را به شکل ۱۸:۳۰ وارد کن."
+                        message = "ساعت را به قالب ۲۴ ساعته مانند ۱۹:۴۵ وارد کن."
                         messageIsError = true
                     }
 
@@ -2074,7 +2123,9 @@ private fun CreateSessionScreen(
                                     sessionDate = gregorianDate,
                                     startTime = cleanTime,
                                     capacity = cleanCapacity,
-                                    description = description.trim()
+                                    description = description.trim(),
+                                    accessMode = accessMode,
+                                    memberInviteMode = memberInviteMode
                                 )
 
                                 message = result.message
@@ -2090,6 +2141,8 @@ private fun CreateSessionScreen(
                                     startTime = ""
                                     capacity = persianDigits("12")
                                     description = ""
+                                    accessMode = "public_open"
+                                    memberInviteMode = "creator_only"
                                 } else {
                                     val latestCredits =
                                         ApiClient.getCredits(token)
